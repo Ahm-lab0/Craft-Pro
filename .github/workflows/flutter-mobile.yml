@@ -1,0 +1,91 @@
+# .github/workflows/flutter-mobile.yml
+name: Build Flutter App
+
+on:
+  push:
+    branches:
+      - main # Trigger on push to main branch
+    paths: # Optionally trigger only on changes to Flutter related files
+      - 'flutter_app/**' # Adjust path if your Flutter app is in a different directory
+
+jobs:
+  build:
+    name: Build Flutter (Android & iOS)
+    runs-on: macos-latest # iOS builds require macOS
+
+    steps:
+      # Step 1: Check out the repository code
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Step 2: Set up Flutter environment
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.0' # Specify desired Flutter version
+          channel: 'stable' # Specify channel (stable, beta, dev, master)
+          cache: true # Enable caching for faster builds
+
+      # Step 3: Install Flutter dependencies (assuming Flutter code is in root or a subfolder)
+      # If your Flutter app is in a subfolder (e.g., 'flutter_app'), cd into it first
+      # - name: Change Directory to Flutter App
+      #   run: cd flutter_app # Example if Flutter app is in 'flutter_app' folder
+      - name: Get Flutter packages
+        run: flutter pub get
+        # working-directory: ./flutter_app # Uncomment if using a subfolder
+
+      # Step 4: Analyze Flutter code
+      - name: Analyze Flutter code
+        run: flutter analyze
+        # working-directory: ./flutter_app # Uncomment if using a subfolder
+
+      # Step 5: Run Flutter tests
+      - name: Run Flutter tests
+        run: flutter test
+        # working-directory: ./flutter_app # Uncomment if using a subfolder
+
+      # --- Android Build ---
+      # Step 6: Build Android App Bundle (AAB) - Recommended for Google Play
+      - name: Build Android App Bundle (AAB)
+        run: flutter build appbundle --release
+        # working-directory: ./flutter_app # Uncomment if using a subfolder
+
+      # Step 7: Build Android APK (Optional - for direct distribution/testing)
+      - name: Build Android APK
+        run: flutter build apk --release --split-per-abi
+        # working-directory: ./flutter_app # Uncomment if using a subfolder
+
+      # --- iOS Build ---
+      # Step 8: Build iOS App (IPA) - Requires macOS runner
+      # Note: '--no-codesign' is used here for builds without distribution certificates.
+      # For App Store distribution, you'll need proper code signing setup.
+      - name: Build iOS Archive
+        run: flutter build ipa --release --no-codesign
+        # working-directory: ./flutter_app # Uncomment if using a subfolder
+
+      # --- Upload Artifacts ---
+      # Step 9: Upload Android build artifacts (AAB and APKs)
+      - name: Upload Android Build Artifacts
+        uses: actions/upload-artifact@v4 # Use v4
+        with:
+          name: android-builds
+          path: |
+            build/app/outputs/bundle/release/*.aab
+            build/app/outputs/flutter-apk/*.apk
+          # working-directory: ./flutter_app # Uncomment if using a subfolder
+          if-no-files-found: warn # Optional: warn if no files found
+
+      # Step 10: Upload iOS build artifact (IPA)
+      - name: Upload iOS Build Artifacts
+        uses: actions/upload-artifact@v4 # Use v4
+        with:
+          name: ios-build
+          path: build/ios/archive/Runner.xcarchive # Path to the archive
+          # working-directory: ./flutter_app # Uncomment if using a subfolder
+          if-no-files-found: warn # Optional: warn if no files found
+          # If you build IPA directly, path might be: build/ios/ipa/*.ipa
+
+# Note: This workflow assumes the Flutter project is in the root directory.
+# If it's in a subdirectory (e.g., 'flutter_app'), add `working-directory: ./flutter_app`
+# to the relevant `run` steps.
+# Code signing for iOS distribution requires additional setup with secrets.
