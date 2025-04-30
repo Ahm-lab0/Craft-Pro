@@ -4,17 +4,17 @@
  * @fileOverview Defines the Genkit flow for processing handwritten estimates.
  *
  * - processEstimate - The main server action function to handle estimate processing with useFormState.
- * - EstimateItemSchema - Zod schema for a validated estimate line item.
- * - ProcessEstimateOutputSchema - Zod schema for the output of the server action.
+ * - EstimateItem - Type for a validated estimate line item.
+ * - ProcessEstimateOutput - Type for the output of the server action.
  */
 
 import { z } from 'zod';
 import { ai } from '@/ai/ai-instance'; // Use the central AI instance
 import { convertImageToDataUri } from '@/lib/utils'; // Import utility
 
-// Define the schema for a single estimate line item
-export const EstimateItemSchema = z.object({
-  id: z.string().describe("A unique identifier for the line item."), // Added ID
+// Define the schema for a single estimate line item (internal)
+const EstimateItemSchema = z.object({
+  id: z.string().describe("A unique identifier for the line item."),
   type: z.enum(['MATERIAL', 'LABOR', 'COST']).describe("The type of the line item (Material, Labor, or Other Cost)."),
   description: z.string().describe("The description of the item or service."),
   quantity: z.number().optional().describe("The quantity of the item (if specified)."),
@@ -24,15 +24,17 @@ export const EstimateItemSchema = z.object({
 export type EstimateItem = z.infer<typeof EstimateItemSchema>;
 
 
-// Define the input schema for the useFormState server action
-export const ProcessEstimateInputSchema = z.instanceof(FormData);
-export type ProcessEstimateInput = z.infer<typeof ProcessEstimateInputSchema>;
+// Define the input schema for the useFormState server action (internal)
+const ProcessEstimateInputSchema = z.instanceof(FormData);
+// Export only the type for external use if needed, although FormData is standard
+// export type ProcessEstimateInput = z.infer<typeof ProcessEstimateInputSchema>;
 
-// Define the output schema for the useFormState server action
-export const ProcessEstimateOutputSchema = z.object({
+// Define the output schema for the useFormState server action (internal)
+const ProcessEstimateOutputSchema = z.object({
     items: z.array(EstimateItemSchema).describe('The validated line items extracted from the estimate.'),
     error: z.string().nullable().describe('Any error message encountered during processing.'),
 });
+// Export only the type for external use (required by useFormState)
 export type ProcessEstimateOutput = z.infer<typeof ProcessEstimateOutputSchema>;
 
 
@@ -107,14 +109,21 @@ async function validateEstimateItems(processedData: unknown): Promise<EstimateIt
             total: total,
         };
         try {
+            // Use the internal schema for parsing
             return EstimateItemSchema.parse(validatedItem);
         } catch (e) {
             console.warn(`Failed to validate item ${index}:`, item, e);
+            // Create a placeholder error item - ensure it conforms to the schema minimally
             return {
-                 id: `error-${Date.now()}-${index}`, type: 'COST', description: `Invalid Item: ${item.description || 'Unknown'}`,
+                 id: `error-${Date.now()}-${index}`,
+                 type: 'COST',
+                 description: `Invalid Item (Validation Failed): ${item.description || 'Unknown'}`,
+                 quantity: undefined,
+                 unitCost: undefined,
+                 total: undefined,
             };
         }
-    }).filter(item => item.id.startsWith('item-'));
+    }).filter(item => item.id.startsWith('item-')); // Filter out items that failed validation severely
 
     console.log("Validation Placeholder finished.");
     // TODO: Add actual Genkit validation logic if needed
@@ -133,15 +142,15 @@ const FlowInputSchema = z.object({
         ),
 });
 
-// Define the Genkit flow itself (not directly exported)
+// Define the Genkit flow itself (internal)
 const processEstimateFlow = ai.defineFlow<
     typeof FlowInputSchema, // Flow takes the data URI
-    typeof ProcessEstimateOutputSchema // Flow returns items + error status
+    typeof ProcessEstimateOutputSchema // Flow returns items + error status (uses internal schema)
 >(
     {
-        name: 'processEstimateFlowInternal', // Changed name to avoid conflict
+        name: 'processEstimateFlowInternal',
         inputSchema: FlowInputSchema,
-        outputSchema: ProcessEstimateOutputSchema,
+        outputSchema: ProcessEstimateOutputSchema, // Use internal schema
     },
     async (input) => {
         try {
@@ -151,7 +160,7 @@ const processEstimateFlow = ai.defineFlow<
             // 2. Validate and Structure Items
             const validatedItems = await validateEstimateItems(ocrResult);
 
-            // Return successful result
+            // Return successful result matching internal schema
             return {
                 items: validatedItems,
                 error: null,
@@ -176,9 +185,9 @@ const processEstimateFlow = ai.defineFlow<
  * and returns the state expected by the form hook.
  */
 export async function processEstimate(
-    prevState: ProcessEstimateOutput,
-    formData: FormData // Keep FormData as input for the server action
-): Promise<ProcessEstimateOutput> { // Return type matches ProcessEstimateOutputSchema
+    prevState: ProcessEstimateOutput, // Uses exported type
+    formData: FormData
+): Promise<ProcessEstimateOutput> { // Return type uses exported type
     const imageFile = formData.get('image') as File | null;
 
     if (!imageFile || imageFile.size === 0) {
@@ -190,14 +199,14 @@ export async function processEstimate(
         const imageDataUri = await convertImageToDataUri(imageFile);
 
         // Call the Genkit flow with the data URI
-        // The flow now handles the core logic and returns the correct schema
         const result = await processEstimateFlow({ imageDataUri });
 
-        return result; // The flow's output matches ProcessEstimateOutputSchema
+        // The flow's output structure matches ProcessEstimateOutput, so return it directly
+        return result;
 
     } catch (error: any) {
         console.error('Error processing estimate form:', error);
-        // Ensure the returned error shape matches ProcessEstimateOutputSchema
+        // Ensure the returned error shape matches ProcessEstimateOutput type
         return { items: [], error: error.message || 'Failed to process estimate due to an unexpected error.' };
     }
 }
