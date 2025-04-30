@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from 'next/navigation';
-import { UserPlus, MailCheck } from 'lucide-react'; // Add MailCheck icon
+import { UserPlus, AlertTriangle } from 'lucide-react'; // Add AlertTriangle icon
 
 export default function SignupPage() {
   const [email, setEmail] = useState('');
@@ -29,8 +29,8 @@ export default function SignupPage() {
 
     // --- Firebase Auth Check ---
     // Crucial check: Ensure Firebase Auth has been initialized correctly.
-    // This is the most common cause of 'auth/api-key-not-valid' errors.
-    // It checks if the 'auth' object exported from config is valid.
+    // This checks if the 'auth' object exported from config is valid.
+    // If 'auth' is undefined, it means config failed, likely due to missing .env.local vars.
     if (!auth) {
         const configError = "Firebase Auth is not initialized. This is critical! Please check your Firebase configuration in .env.local (ensure all NEXT_PUBLIC_ variables are correct) and RESTART your development server.";
         console.error(configError);
@@ -96,16 +96,16 @@ export default function SignupPage() {
     } catch (err: any) {
       console.error("Sign up error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-       // Check for the specific API key error first - this might still occur if the key is wrong but initialization didn't throw
+       // **Handle the specific API key error with detailed instructions**
       if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-         errorMessage = "Invalid Firebase API Key configuration. Please check your .env.local file and restart the server. See README troubleshooting.";
+         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your '.env.local' file, ensure 'NEXT_PUBLIC_FIREBASE_API_KEY' is correct, and RESTART your server. See README troubleshooting.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
       } else if (err.code === 'auth/email-already-in-use') {
         errorMessage = "This email address is already in use.";
       } else if (err.code === 'auth/invalid-email') {
         errorMessage = "Please enter a valid email address.";
       } else if (err.code === 'auth/weak-password') {
-        errorMessage = "Password is too weak. Please choose a stronger password.";
+        errorMessage = "Password is too weak. Please choose a stronger password (at least 6 characters).";
        } else if (err.code === 'auth/network-request-failed') {
           errorMessage = "Network error. Please check your internet connection.";
        } else if (err.code === 'auth/operation-not-allowed') {
@@ -118,6 +118,7 @@ export default function SignupPage() {
         title: "Sign Up Failed",
         description: errorMessage,
         variant: "destructive",
+        duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
       setLoading(false);
@@ -133,7 +134,12 @@ export default function SignupPage() {
         </CardHeader>
         <CardContent>
            {/* Display error message prominently */}
-           {error && <p className="mb-4 text-sm text-destructive font-semibold">{error}</p>}
+           {error && (
+             <div className="mb-4 p-3 bg-destructive/10 border border-destructive/30 text-destructive rounded-md text-sm flex items-start">
+                <AlertTriangle className="h-4 w-4 mr-2 flex-shrink-0 mt-0.5" />
+                <span className="font-semibold">{error}</span>
+             </div>
+           )}
           <form onSubmit={handleSignUp} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
@@ -145,6 +151,8 @@ export default function SignupPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={loading}
+                aria-invalid={!!error} // Indicate error state for accessibility
+                aria-describedby={error ? "signup-error" : undefined}
               />
             </div>
             <div className="space-y-2">
@@ -157,6 +165,8 @@ export default function SignupPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 disabled={loading}
+                aria-invalid={!!error}
+                aria-describedby={error ? "signup-error" : undefined}
               />
             </div>
              <div className="space-y-2">
@@ -169,13 +179,17 @@ export default function SignupPage() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 disabled={loading}
+                 aria-invalid={!!error}
+                 aria-describedby={error ? "signup-error" : undefined}
               />
             </div>
-            {/* Error moved above the form for better visibility */}
+            {/* Error message is now displayed above the form */}
             <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={loading}>
               {loading ? 'Creating Account...' : <> <UserPlus className="mr-2 h-4 w-4" /> Sign Up</>}
             </Button>
           </form>
+           {/* Add an ID to the error display for aria-describedby */}
+          {error && <div id="signup-error" className="sr-only">{error}</div>}
         </CardContent>
         <CardFooter className="text-center text-sm text-muted-foreground">
           <p>Already have an account? <Link href="/login" className="text-primary hover:underline font-medium">Log in</Link></p>

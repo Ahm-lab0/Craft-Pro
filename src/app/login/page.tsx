@@ -12,9 +12,8 @@ import { Checkbox } from "@/components/ui/checkbox"; // Import Checkbox
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from 'next/navigation'; // Import useRouter
-import { LogIn, MailWarning, RefreshCw } from 'lucide-react'; // Add MailWarning, RefreshCw
+import { LogIn, MailWarning, RefreshCw, AlertTriangle, Fingerprint, Terminal } from 'lucide-react'; // Added AlertTriangle
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Terminal, Fingerprint } from "lucide-react"; // Added Fingerprint icon
 
 
 export default function LoginPage() {
@@ -35,17 +34,15 @@ export default function LoginPage() {
     setVerificationError(null); // Reset verification error on new login attempt
 
     // --- Firebase Auth Check ---
-    // Crucial check: Ensure Firebase Auth has been initialized correctly.
-    // This is the most common cause of 'auth/api-key-not-valid' errors.
     if (!auth) {
-        const configError = "Firebase Auth is not initialized. This is critical! Please check your Firebase configuration in .env.local (ensure all NEXT_PUBLIC_ variables are correct) and RESTART your development server.";
-        console.error(configError);
+        const configError = "Firebase Auth is not initialized. Check .env.local and restart your server. See README.";
+        console.error("Firebase Auth is not initialized. Critical configuration error.");
         setError(configError);
         toast({
             title: "Configuration Error",
-            description: "Firebase Auth service is unavailable. Check console & README.",
+            description: "Firebase Auth service unavailable. Check console & README.",
             variant: "destructive",
-            duration: 10000, // Make error visible longer
+            duration: 10000,
         });
         setLoading(false);
         return;
@@ -63,7 +60,7 @@ export default function LoginPage() {
       // Check if email is verified
       if (!user.emailVerified) {
         await signOut(auth); // Sign out the user as they are not verified
-        setVerificationError(`Your email address (${user.email}) is not verified. Please check your inbox or spam folder for the verification link.`);
+        setVerificationError(`Your email (${user.email}) is not verified. Check your inbox/spam or resend.`);
         toast({
           title: "Email Not Verified",
           description: "Please verify your email address before logging in.",
@@ -83,9 +80,9 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error("Login error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-       // Check for the specific API key error first - this might still occur if the key is wrong but initialization didn't throw
+       // **Handle the specific API key error with detailed instructions**
        if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-         errorMessage = "Invalid Firebase API Key configuration. Please check your .env.local file and restart the server. See README troubleshooting.";
+         errorMessage = "Firebase Configuration Error: Invalid API Key. Check '.env.local', ensure 'NEXT_PUBLIC_FIREBASE_API_KEY' is correct, and RESTART your server. See README.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
       } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
           errorMessage = "Invalid email or password.";
@@ -102,6 +99,7 @@ export default function LoginPage() {
         title: "Login Failed",
         description: errorMessage,
         variant: "destructive",
+         duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
       setLoading(false);
@@ -113,38 +111,65 @@ export default function LoginPage() {
       if (!auth) {
         const configError = "Firebase Auth is not initialized. Cannot resend verification. Check .env.local and restart server.";
         console.error(configError);
-        setError(configError); // Show config error prominently
-        setVerificationError(null); // Clear specific verification error
+        setError(configError);
+        setVerificationError(null);
         toast({ title: "Configuration Error", description: "Auth service not ready. Check console & README.", variant: "destructive", duration: 10000 });
         return;
       }
       // --- End Firebase Auth Check ---
 
-     // Need a valid, even if unverified, user reference to send email
-     // Re-attempting login briefly *could* populate auth.currentUser if needed,
-     // but that's complex. Simplest is to rely on the user object potentially
-     // still available from the initial failed login attempt IF the user hasn't navigated away.
-     // Let's use the *current* auth.currentUser, which might be null.
-     const userToVerify = auth.currentUser;
+     // Attempt to get the user potentially entered in the form, even if not logged in
+     // This is less reliable than auth.currentUser but necessary if login failed due to verification
+     const emailToVerify = email; // Use the email from the form state
 
-     if (!userToVerify || !userToVerify.email) {
-        // If no currentUser, we can't reliably resend without re-authentication.
-        // Prompt the user to try logging in again first, which sets the context.
-        setError("Please attempt to log in again first to resend the verification email for your account.");
-        setVerificationError(null); // Clear specific verification error
-        toast({ title: "Action Required", description: "Login needed to identify account.", variant: "destructive" });
+     if (!emailToVerify) {
+        setError("Please enter your email address first to resend the verification.");
+        setVerificationError(null);
+        toast({ title: "Email Needed", description: "Enter your email to resend verification.", variant: "destructive" });
         return;
-      }
+     }
+
+     // For resending, we often need an action code setting pointing back to the app
+     const actionCodeSettings = {
+        url: `${window.location.origin}/login`, // Or a dedicated verification landing page
+        handleCodeInApp: true,
+      };
 
     setResendingVerification(true);
     setError(null); // Clear general errors
     try {
-      await sendEmailVerification(userToVerify);
-      setVerificationError("Verification email sent again. Please check your inbox (and spam folder)."); // Update message
-      toast({
-        title: "Verification Email Resent",
-        description: `Sent to ${userToVerify.email}. Please check your inbox.`,
-      });
+       // We need a valid *user* object to call sendEmailVerification on.
+       // A common pattern is to briefly sign the user in *again* just to get the user object,
+       // send the email, then immediately sign them out. This requires the password.
+       // Alternatively, if your backend manages users, it could trigger the resend.
+
+       // Simpler approach for client-side only (requires user to attempt login first):
+       // If the verificationError is set, we likely have the user object from the failed login attempt
+       // BUT that object might be stale or incorrect if the user changed the email field.
+       // Let's prompt the user to *log in again* if `auth.currentUser` isn't available.
+
+       const currentUser = auth.currentUser; // Check if a user is somehow still lingering in auth state
+
+        if (!currentUser || currentUser.email !== emailToVerify) {
+           // If no current user matches the email, we can't use the simple sendEmailVerification(user).
+           // We'll have to rely on the user trying to log in again, which handles the resend prompt
+           // during the initial failed login. Forcing a re-login here is complex.
+           // Show a message indicating they should try logging in.
+           setError("Please attempt to log in first to enable email resend for this account.");
+           setVerificationError(null); // Clear specific message
+           toast({ title: "Login Required", description: "Attempt login to resend verification.", variant: "default" });
+           setResendingVerification(false);
+           return;
+        }
+
+        // If we have a matching currentUser (unlikely if login failed, but check anyway)
+        await sendEmailVerification(currentUser, actionCodeSettings);
+        setVerificationError("Verification email sent again. Please check your inbox (and spam folder).");
+        toast({
+            title: "Verification Email Resent",
+            description: `Sent to ${emailToVerify}. Please check your inbox.`,
+        });
+
     } catch (err: any) {
       console.error("Resend verification error:", err);
        let resendError = "Could not resend verification email. Please try again later.";
@@ -153,13 +178,20 @@ export default function LoginPage() {
        } else if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
           resendError = "Invalid Firebase configuration preventing email resend. Check .env.local and restart server.";
           console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+       } else if (err.code === 'auth/user-token-expired' || err.code === 'auth/invalid-user-token') {
+          resendError = "Your session seems to have expired. Please try logging in again.";
+       } else {
+           // Fallback for other errors - maybe user doesn't exist for this email
+           // Avoid confirming existence for security.
+           resendError = "Could not resend verification email. Please ensure the email address is correct and try again.";
        }
-       setError(resendError); // Show error as a general login error
+       setError(resendError);
        setVerificationError(null); // Clear specific verification message
       toast({
         title: "Resend Failed",
         description: resendError,
         variant: "destructive",
+         duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000
       });
     } finally {
       setResendingVerification(false);
@@ -174,14 +206,6 @@ export default function LoginPage() {
       variant: "default",
     });
     // Actual WebAuthn logic would go here
-    // Example:
-    // try {
-    //   const credential = await navigator.credentials.get({ publicKey: {...} });
-    //   // Send credential to backend for verification
-    // } catch (err) {
-    //   console.error("WebAuthn login failed:", err);
-    //   setError("Biometric login failed.");
-    // }
   };
 
   return (
@@ -203,7 +227,7 @@ export default function LoginPage() {
                     variant="link"
                     className="p-0 h-auto text-destructive font-semibold ml-1 underline disabled:text-destructive/70 disabled:no-underline"
                     onClick={handleResendVerification}
-                    disabled={resendingVerification}
+                    disabled={resendingVerification || !email} // Disable if no email entered
                 >
                   {resendingVerification ? <><RefreshCw className="mr-1 h-3 w-3 animate-spin" /> Resending...</> : "Resend verification email"}
                 </Button>
@@ -213,7 +237,10 @@ export default function LoginPage() {
 
           {/* General Login Error */}
            {error && !verificationError && (
-                <p className="mb-4 text-sm text-destructive font-semibold">{error}</p>
+               <div className="mb-4 p-3 bg-destructive/10 border border-destructive/30 text-destructive rounded-md text-sm flex items-start">
+                    <AlertTriangle className="h-4 w-4 mr-2 flex-shrink-0 mt-0.5" />
+                    <span className="font-semibold">{error}</span>
+                </div>
             )}
 
 
@@ -228,6 +255,8 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={loading || resendingVerification}
+                 aria-invalid={!!error || !!verificationError}
+                 aria-describedby={error ? "login-error" : verificationError ? "verification-error" : undefined}
               />
             </div>
             <div className="space-y-2">
@@ -240,6 +269,8 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 disabled={loading || resendingVerification}
+                 aria-invalid={!!error}
+                 aria-describedby={error ? "login-error" : undefined}
               />
             </div>
              <div className="flex items-center justify-between">
@@ -271,6 +302,10 @@ export default function LoginPage() {
                 <Fingerprint className="mr-2 h-4 w-4" /> Login with Biometrics
               </Button>
           </form>
+            {/* Add IDs for aria-describedby */}
+           {error && <div id="login-error" className="sr-only">{error}</div>}
+           {verificationError && <div id="verification-error" className="sr-only">{verificationError}</div>}
+
            <Alert className="mt-6">
             <Terminal className="h-4 w-4" />
             <AlertTitle>Feature Notes</AlertTitle>
@@ -279,6 +314,7 @@ export default function LoginPage() {
                 <li><strong>Keep me logged in:</strong> Uses local browser storage to remember your session across browser restarts. Uncheck for shared computers.</li>
                 <li><strong>Biometric Login:</strong> Placeholder for future secure login with device fingerprint/face recognition (WebAuthn).</li>
                 <li><strong>Email Verification:</strong> You must verify your email address after signing up by clicking the link sent to your inbox.</li>
+                 <li><strong>Configuration:</strong> If you see 'API Key Invalid' errors, ensure your `.env.local` file is correct and you've restarted the development server (see README).</li>
               </ul>
             </AlertDescription>
           </Alert>
