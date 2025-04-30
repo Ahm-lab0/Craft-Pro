@@ -6,7 +6,7 @@ import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
 import { EstimateCard } from "@/components/estimates/estimate-card";
 import type { Quote } from '@/types/quote';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, RefreshCw } from 'lucide-react';
+import { PlusCircle, RefreshCw, Database, WifiOff } from 'lucide-react'; // Added Database, WifiOff icons
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card components
 import { db } from '@/lib/firebase/config'; // Import Firestore instance
@@ -14,25 +14,21 @@ import { collection, getDocs, query, orderBy, enableNetwork, disableNetwork } fr
 import { useAuthContext } from '@/contexts/auth-context'; // Import auth context
 import { useToast } from "@/hooks/use-toast";
 import { callGenerateClientAcceptancePage } from '@/ai/client'; // Import GenAI client
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert
 
 
-// Placeholder quotes - replace with actual Firestore data fetching
+// Placeholder quotes (kept as fallback, but should not be primary display)
 const placeholderQuotes: Quote[] = [
   { id: '1', clientName: 'Alice Johnson', description: 'Kitchen remodel - cabinets, countertop, backsplash.', total: 15000, status: 'sent', createdAt: new Date(2023, 10, 15) },
   { id: '2', clientName: 'Bob Williams', description: 'Bathroom renovation - new shower, vanity, flooring.', total: 8500, status: 'accepted', createdAt: new Date(2023, 10, 20) },
-  { id: '3', clientName: 'Charlie Brown', description: 'Deck construction - 12x16 composite deck.', total: 12000, status: 'draft', createdAt: new Date(2023, 11, 1) },
-   { id: '4', clientName: 'Diana Prince', description: 'Roof replacement - architectural shingles.', total: 18000, status: 'rejected', createdAt: new Date(2023, 9, 5) },
+  // { id: '3', clientName: 'Charlie Brown', description: 'Deck construction - 12x16 composite deck.', total: 12000, status: 'draft', createdAt: new Date(2023, 11, 1) },
+  // { id: '4', clientName: 'Diana Prince', description: 'Roof replacement - architectural shingles.', total: 18000, status: 'rejected', createdAt: new Date(2023, 9, 5) },
 ];
 
 export default function EstimatesPage() {
-  // --- DEVELOPMENT ONLY ---
-  const mockUser = { uid: 'mock-user-id', email: 'dev@example.com', emailVerified: true };
-  const user = mockUser;
-  const loadingAuth = false;
-  const emailVerified = true;
-  // --- END DEVELOPMENT ONLY ---
-  // const { user, loading: loadingAuth, emailVerified } = useAuthContext(); // Real auth context commented out
-
+  // --- Restore Real Authentication ---
+  const { user, loading: loadingAuth, emailVerified } = useAuthContext(); // Real auth context
+  // --- END Restore Real Authentication ---
 
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loadingQuotes, setLoadingQuotes] = useState(true); // Renamed loading state
@@ -40,54 +36,67 @@ export default function EstimatesPage() {
   const { toast } = useToast();
   const [generatingQRQuoteId, setGeneratingQRQuoteId] = useState<string | null>(null);
   const [qrCodes, setQrCodes] = useState<Record<string, string | null>>({}); // Store QR codes per quote ID
+  const [initialFetchDone, setInitialFetchDone] = useState(false); // Track if initial fetch happened
 
 
   const fetchQuotes = async () => {
-     if (!user) return; // Don't fetch if not logged in
+     if (!user) {
+        console.log("Fetch skipped: No authenticated user.");
+        setQuotes([]); // Ensure quotes are cleared if user logs out
+        setLoadingQuotes(false);
+        setInitialFetchDone(true); // Mark fetch as done even if skipped
+        return;
+     }
+      if (!db) {
+        console.error("Fetch skipped: Firestore DB instance is not available.");
+        toast({ title: "Configuration Error", description: "Firestore is not initialized.", variant: "destructive" });
+        setLoadingQuotes(false);
+        setInitialFetchDone(true);
+        return;
+      }
+
+    console.log(`Fetching quotes for user: ${user.uid}`);
     setLoadingQuotes(true);
     try {
        // TODO: Implement offline handling with Hive/local storage as primary source
        // For now, directly fetches from Firestore with offline persistence enabled by default
 
-      // Attempt to enable network for fetching, will work if online
-      // Note: Firebase JS SDK handles offline persistence automatically.
-      // Explicit enable/disableNetwork might be useful for more complex scenarios
-      // but isn't strictly required for basic offline reads/writes.
-      // try { await enableNetwork(db); } catch (e) { console.warn("Could not enable network, likely offline:", e); }
-
-       if (!db || !user) { // Check if db and user are available
-            throw new Error("Firestore or user not available for fetching quotes.");
-       }
-
       const quotesCol = collection(db, 'users', user.uid, 'estimates'); // User-specific collection
       const q = query(quotesCol, orderBy('createdAt', 'desc'));
       const quoteSnapshot = await getDocs(q);
-      const quotesList = quoteSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-         // Ensure createdAt exists and is a Timestamp before calling toDate()
-         createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date(),
-      })) as Quote[];
+      const quotesList = quoteSnapshot.docs.map(doc => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            clientName: data.clientName || 'N/A',
+            description: data.description || '',
+            total: data.total || 0,
+            status: data.status || 'draft',
+            // Ensure createdAt exists and is a Timestamp before calling toDate()
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
+          } as Quote;
+      });
       setQuotes(quotesList);
+      console.log(`Fetched ${quotesList.length} quotes.`);
 
-       // if (isOnline) {
-      //   toast({ title: "Sync Complete", description: "Estimates fetched from server." });
-      // } else {
-      //   toast({ title: "Offline Mode", description: "Displaying cached estimates." });
-      // }
+       // Toast based on online status during fetch completion
+       if (isOnline) {
+         toast({ title: "Sync Complete", description: `${quotesList.length} estimates fetched from server.`, duration: 3000 });
+       } else {
+         toast({ title: "Offline Mode", description: `Displaying ${quotesList.length} cached estimates.`, duration: 3000 });
+       }
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error fetching quotes: ", error);
        toast({
         title: "Error Fetching Estimates",
-        description: "Could not load estimates. Displaying placeholders.",
+        description: `Could not load estimates: ${error.message}. Displaying placeholders if available.`,
         variant: "destructive",
       });
-      setQuotes(placeholderQuotes); // Fallback to placeholders on error
+      // setQuotes(placeholderQuotes); // Fallback to placeholders only if absolutely necessary
     } finally {
       setLoadingQuotes(false);
-       // Optionally disable network again if managing connectivity manually
-       // try { await disableNetwork(db); } catch (e) { console.warn("Could not disable network:", e); }
+      setInitialFetchDone(true); // Mark initial fetch as complete
     }
   };
 
@@ -110,7 +119,7 @@ export default function EstimatesPage() {
       console.error("Error generating QR code:", error);
       toast({
         title: "QR Generation Failed",
-        description: `Could not generate QR code for quote ${quoteId}.`,
+        description: `Could not generate QR code for quote ${quoteId}. Ensure the quote ID exists and Genkit is running.`,
         variant: "destructive",
       });
        setQrCodes(prev => ({ ...prev, [quoteId]: null })); // Indicate failure
@@ -121,22 +130,27 @@ export default function EstimatesPage() {
 
 
   useEffect(() => {
-     if (user) { // Only fetch if user is logged in
-      fetchQuotes();
-    } else {
-        setLoadingQuotes(false); // If no user, stop loading
-        setQuotes([]); // Clear quotes if logged out
-    }
+     // Fetch quotes only when the user is authenticated and verified
+     if (user && emailVerified) {
+         console.log("User authenticated and verified, fetching quotes...");
+         fetchQuotes();
+     } else if (!loadingAuth) {
+         // If auth loading is finished but user is not valid, clear data and stop loading indicator
+         console.log("User not authenticated/verified or loading finished without user.");
+         setQuotes([]);
+         setLoadingQuotes(false);
+         setInitialFetchDone(true);
+     }
 
     // Listen to online/offline status
     const handleOnline = () => {
       setIsOnline(true);
-      toast({ title: "Back Online", description: "Attempting to sync data." });
-      if (user) fetchQuotes(); // Re-fetch data when back online only if user exists
+      toast({ title: "Back Online", description: "Network connection restored. Attempting to sync data." });
+      if (user && emailVerified) fetchQuotes(); // Re-fetch data when back online only if user is valid
     };
     const handleOffline = () => {
        setIsOnline(false);
-       toast({ title: "Offline Mode", description: "Network connection lost. Using cached data." });
+       toast({ title: "Offline Mode Active", description: "Network connection lost. Using cached data.", variant: "default" });
        // Data is already cached by Firestore offline persistence
     };
 
@@ -147,10 +161,12 @@ export default function EstimatesPage() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [user]); // Re-run effect when user state changes
+    // Rerun effect when user, emailVerified, or loadingAuth status changes
+  }, [user, emailVerified, loadingAuth]);
 
 
-  const isLoading = loadingAuth || loadingQuotes; // Combine loading states
+  // Combine loading states: Auth must finish loading first, then quote loading matters
+  const isLoading = loadingAuth || (initialFetchDone && loadingQuotes);
 
 
   return (
@@ -158,19 +174,29 @@ export default function EstimatesPage() {
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-primary">Estimates</h1>
         <div className="flex gap-2">
-          <Button variant="outline" size="icon" onClick={fetchQuotes} disabled={isLoading || !isOnline} title="Refresh Estimates">
+          <Button
+             variant="outline"
+             size="icon"
+             onClick={fetchQuotes}
+             disabled={loadingAuth || loadingQuotes || !user || !emailVerified} // Disable if loading, or no valid user
+             title={isOnline ? "Refresh Estimates" : "Cannot refresh while offline"}
+           >
             <RefreshCw className={`h-4 w-4 ${loadingQuotes ? 'animate-spin' : ''}`} />
           </Button>
-          <Button className="bg-accent hover:bg-accent/90 text-accent-foreground">
+          <Button className="bg-accent hover:bg-accent/90 text-accent-foreground" disabled={!user || !emailVerified}>
             <PlusCircle className="mr-2 h-4 w-4" /> New Estimate
           </Button>
         </div>
       </div>
 
        {!isOnline && (
-         <div className="mb-4 p-3 bg-yellow-100 border border-yellow-300 text-yellow-800 rounded-md text-sm">
-            You are currently offline. Displaying cached data. Changes will sync when you reconnect.
-          </div>
+          <Alert variant="default" className="mb-4 bg-yellow-50 border-yellow-200 text-yellow-800 [&>svg]:text-yellow-600">
+            <WifiOff className="h-4 w-4" />
+            <AlertTitle>Offline Mode</AlertTitle>
+            <AlertDescription>
+             You are currently offline. Displaying cached data. Changes will sync automatically when you reconnect.
+            </AlertDescription>
+          </Alert>
         )}
 
 
@@ -196,19 +222,33 @@ export default function EstimatesPage() {
              </Card>
            ))}
          </div>
-      ) : quotes.length === 0 ? (
-           <Card className="text-center p-6 shadow-md">
+      ) : !loadingAuth && !user ? (
+           // This state should ideally be handled by DashboardLayout redirecting to login
+            <Card className="text-center p-6 shadow-md">
               <CardHeader>
-                <CardTitle>No Estimates Found</CardTitle>
+                <CardTitle>Not Logged In</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground mb-4">You haven't created any estimates yet.</p>
+                <p className="text-muted-foreground mb-4">Please log in to view your estimates.</p>
+                {/* Optionally add a login button, though layout should handle it */}
+                {/* <Button onClick={() => router.push('/login')}>Login</Button> */}
+              </CardContent>
+            </Card>
+      ) : initialFetchDone && quotes.length === 0 ? (
+           <Card className="text-center p-6 shadow-md border-dashed">
+              <CardHeader>
+                <CardTitle className="flex justify-center items-center text-muted-foreground">
+                   <Database className="mr-2 h-6 w-6"/> No Estimates Found
+                 </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-muted-foreground mb-4">You haven't created any estimates yet, or none were found.</p>
                 <Button className="bg-accent hover:bg-accent/90 text-accent-foreground">
                   <PlusCircle className="mr-2 h-4 w-4" /> Create Your First Estimate
                 </Button>
               </CardContent>
             </Card>
-        ) : (
+        ) : initialFetchDone && quotes.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {quotes.map((quote) => (
             <EstimateCard
@@ -220,7 +260,8 @@ export default function EstimatesPage() {
               />
           ))}
         </div>
-      )}
+      ) : null /* Render nothing if still in initial loading phase */ }
     </DashboardLayout>
   );
 }
+

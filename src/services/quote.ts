@@ -1,41 +1,52 @@
 
 import type { Quote } from '@/types/quote';
-import { db } from '@/lib/firebase/config';
+import { db, auth } from '@/lib/firebase/config'; // Import db and auth
 import { doc, getDoc } from 'firebase/firestore';
 
 /**
- * Asynchronously retrieves a specific quote from Firestore by its ID.
- * This is a placeholder and needs the correct Firestore path structure.
+ * Asynchronously retrieves a specific quote from Firestore by its ID
+ * for the currently authenticated user.
  *
  * @param quoteId The ID of the quote to retrieve.
- * @returns A promise that resolves to the Quote object or null if not found.
+ * @returns A promise that resolves to the Quote object or null if not found or error occurs.
  */
 export async function getQuote(quoteId: string): Promise<Quote | null> {
-  // TODO: Replace 'users/userId/estimates' with the actual path structure
-  // and implement logic to get the current user's ID.
-  const userIdPlaceholder = "currentUserPlaceholderId"; // Needs actual user ID logic
+  const user = auth?.currentUser; // Get current user from auth instance
+
+  if (!user) {
+    console.error("getQuote Error: No authenticated user found.");
+    return null; // Cannot fetch without user context
+  }
+
+  if (!db) {
+    console.error("getQuote Error: Firestore database instance is not available.");
+    return null; // Firestore not initialized
+  }
+
   try {
-    const quoteRef = doc(db, 'users', userIdPlaceholder, 'estimates', quoteId);
+    // Construct the path using the authenticated user's UID
+    const quoteRef = doc(db, 'users', user.uid, 'estimates', quoteId);
+    console.log(`Attempting to fetch quote from path: ${quoteRef.path}`);
     const quoteSnap = await getDoc(quoteRef);
 
     if (quoteSnap.exists()) {
       const data = quoteSnap.data();
+      console.log(`Quote ${quoteId} found for user ${user.uid}. Data:`, data);
       return {
         id: quoteSnap.id,
         clientName: data.clientName || 'N/A',
         description: data.description || '',
-        total: data.total || 0,
-        status: data.status || 'draft',
-        createdAt: data.createdAt?.toDate() || new Date(), // Handle Timestamp conversion
-        // Add other fields from Firestore
+        total: typeof data.total === 'number' ? data.total : 0, // Ensure total is number
+        status: data.status && ['draft', 'sent', 'accepted', 'rejected'].includes(data.status) ? data.status : 'draft', // Validate status
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(), // Handle Timestamp conversion
       } as Quote;
     } else {
-      console.log("No such document!");
+      console.log(`No quote document found at path: ${quoteRef.path}`);
       return null;
     }
   } catch (error) {
-    console.error("Error getting quote:", error);
-    // In a real app, handle this error more gracefully (e.g., show toast)
+    console.error(`Error getting quote ${quoteId} for user ${user.uid}:`, error);
+    // In a real app, handle this error more gracefully (e.g., show toast, log centrally)
     return null;
   }
 }
@@ -43,17 +54,20 @@ export async function getQuote(quoteId: string): Promise<Quote | null> {
 
 /**
  * Checks if a quote has been accepted by the client.
- * This function needs to be implemented based on how acceptance is stored.
- * For example, it might check a specific field in the quote document.
+ * Uses the getQuote function to fetch the quote and check its status.
  *
  * @param quoteId The ID of the quote to check.
  * @returns A promise that resolves to true if the quote is accepted, false otherwise.
  */
 export async function isQuoteAccepted(quoteId: string): Promise<boolean> {
-   // TODO: Implement logic to check the acceptance status in Firestore.
-   console.log('Checking acceptance for quote:', quoteId);
-   // Example: Fetch the quote and check its status field
-   const quote = await getQuote(quoteId);
-   return quote?.status === 'accepted';
+   console.log(`Checking acceptance status for quote: ${quoteId}`);
+   try {
+     const quote = await getQuote(quoteId); // Relies on getQuote handling auth/db checks
+     const accepted = quote?.status === 'accepted';
+     console.log(`Quote ${quoteId} acceptance status: ${accepted}`);
+     return accepted;
+   } catch (error) {
+      console.error(`Error checking acceptance for quote ${quoteId}:`, error);
+      return false; // Assume not accepted on error
+   }
 }
-

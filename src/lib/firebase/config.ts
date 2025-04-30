@@ -24,38 +24,38 @@ console.log("--- Firebase Config Loading ---"); // Log when this module is evalu
 
 // Use FirebaseOptions type for stricter config definition
 const firebaseConfig: FirebaseOptions = {
-  // Use NEXT_PUBLIC_FIREBASE_API_KEY for consistency with previous setup and Next.js convention
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "craft-pro.firebaseapp.com", // Provide fallback or ensure var exists
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "craft-pro", // Provide fallback or ensure var exists
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "craft-pro.appspot.com", // Provide fallback or ensure var exists
-  // Correctly reference environment variables, ensuring NEXT_PUBLIC_ prefix for client-side access
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY, // API Key is crucial
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  // Correctly reference environment variables directly
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   // measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID // Optional
 };
 
 // --- START DEBUG LOGGING ---
-// Temporarily uncomment these logs to verify environment variable loading.
+// Log the actual config values being used to help diagnose issues.
 // Check BOTH the terminal (server-side) and browser console (client-side).
-// Remember to remove or comment these out after debugging!
-/*
-console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_API_KEY:", process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? "Loaded" : "MISSING or undefined");
-console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:", process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ? "Loaded" : "MISSING or undefined");
-console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_PROJECT_ID:", process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ? "Loaded" : "MISSING or undefined");
-console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:", process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ? "Loaded" : "MISSING or undefined");
-console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_APP_ID:", process.env.NEXT_PUBLIC_FIREBASE_APP_ID ? "Loaded" : "MISSING or undefined");
-console.log("[DEBUG] GOOGLE_GENAI_API_KEY (Server-side):", process.env.GOOGLE_GENAI_API_KEY ? "Loaded" : "MISSING or undefined (Expected on server)");
-*/
+console.log("[Firebase Config] Using API Key:", firebaseConfig.apiKey ? '****** (Loaded)' : 'MISSING/INVALID!');
+console.log("[Firebase Config] Using Auth Domain:", firebaseConfig.authDomain || 'MISSING/INVALID!');
+console.log("[Firebase Config] Using Project ID:", firebaseConfig.projectId || 'MISSING/INVALID!');
+console.log("[Firebase Config] Using Storage Bucket:", firebaseConfig.storageBucket || 'MISSING/INVALID!');
+console.log("[Firebase Config] Using Messaging Sender ID:", firebaseConfig.messagingSenderId || 'MISSING/INVALID! (Optional)');
+console.log("[Firebase Config] Using App ID:", firebaseConfig.appId || 'MISSING/INVALID! (Optional)');
+// Log the server-side Genkit key if needed (will only show in terminal)
+// console.log("[Genkit Config] GOOGLE_GENAI_API_KEY (Server-side):", process.env.GOOGLE_GENAI_API_KEY ? "Loaded" : "MISSING or undefined");
 // --- END DEBUG LOGGING ---
 
 // Check if essential Firebase config variables are present during initialization.
 let firebaseInitializationError = false;
 const missingVars: string[] = [];
+// API Key is the most critical for the (auth/api-key-not-valid) error
 if (!firebaseConfig.apiKey) missingVars.push("NEXT_PUBLIC_FIREBASE_API_KEY");
 if (!firebaseConfig.authDomain) missingVars.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
 if (!firebaseConfig.projectId) missingVars.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
 // Add checks for other variables if they are strictly required by your app
+// if (!firebaseConfig.storageBucket) missingVars.push("NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET");
 // if (!firebaseConfig.messagingSenderId) missingVars.push("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID");
 // if (!firebaseConfig.appId) missingVars.push("NEXT_PUBLIC_FIREBASE_APP_ID");
 
@@ -96,7 +96,7 @@ try {
         console.log("Firebase App Initialized Successfully.");
     } else {
         app = undefined;
-        console.warn("Firebase App Initialization SKIPPED due to missing configuration.");
+        console.warn("Firebase App Initialization SKIPPED due to missing/invalid configuration.");
     }
 } catch (error: any) {
     firebaseInitializationError = true;
@@ -108,11 +108,13 @@ try {
     | PROBLEM: The Firebase SDK failed to initialize.                              |
     |          This usually happens if the config values in '.env.local' are       |
     |          present but have an invalid format or are incorrect.                |
+    |          **Most likely culprit is an invalid 'apiKey'.**                      |
     |                                                                              |
     | ACTION REQUIRED:                                                             |
-    | 1. Double-check the values in your '.env.local' file against your           |
-    |    Firebase project settings (Web app config). Ensure no extra chars/spaces. |
-    | 2. Make sure the format is correct (e.g., 'projectId: "your-id"').          |
+    | 1. **Verify NEXT_PUBLIC_FIREBASE_API_KEY** in your '.env.local' file.        |
+    |    It should look like 'AIzaSy...' and match your Firebase config exactly.   |
+    | 2. Double-check other config values in '.env.local' against your Firebase    |
+    |    project settings (Web app config). Ensure no extra chars/spaces.          |
     | 3. **RESTART** your development server after any changes.                    |
     |                                                                              |
     | Underlying Error: ${error.message || error}                                  |
@@ -143,7 +145,7 @@ if (app && !firebaseInitializationError) {
     db = undefined;
     functions = undefined;
     if (!firebaseInitializationError) {
-        console.warn("Firebase app was not initialized. Services (Auth, Firestore, Functions) will be unavailable.");
+        console.warn("Firebase app was not initialized or failed. Services (Auth, Firestore, Functions) will be unavailable.");
     }
 }
 

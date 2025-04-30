@@ -21,29 +21,17 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw } from 'lucide-react'; // Add MailWarning, RefreshCw
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2 } from 'lucide-react'; // Add MailWarning, RefreshCw, ShieldAlert, Loader2
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card"; // Ensure Card components are imported
 
-// --- DEVELOPMENT ONLY ---
-// Mock user for bypassing login during development
-const mockUser = {
-  uid: 'mock-user-id',
-  email: 'developer@example.com',
-  emailVerified: true, // Assume email is verified for the mock user
-  // Add other necessary user properties if needed by components
-};
-// --- END DEVELOPMENT ONLY ---
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
-  // --- DEVELOPMENT ONLY: Use mock user instead of real auth context ---
-  // const { user, loading, emailVerified } = useAuthContext(); // Real auth context commented out
-  const user = mockUser; // Use the mock user directly
-  const loading = false; // Assume loading is finished
-  const emailVerified = true; // Assume email is verified for the mock user
-  // --- END DEVELOPMENT ONLY ---
+  // --- Restore Real Authentication ---
+  const { user, loading, emailVerified } = useAuthContext(); // Use real auth context
+  // --- END Restore Real Authentication ---
 
   const pathname = usePathname();
   const router = useRouter();
@@ -64,8 +52,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     // Check if auth is initialized before attempting logout
     if (!auth) {
       toast({ title: "Configuration Error", description: "Auth service unavailable. Cannot logout.", variant: "destructive" });
-       // In dev mode, just redirect
-       router.push('/login');
+       router.push('/login'); // Redirect anyway
        return;
     }
     try {
@@ -75,8 +62,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     } catch (error) {
       console.error("Logout error:", error);
       toast({ title: "Logout Error", description: "Could not log you out. Please try again.", variant: "destructive" });
-       // In dev mode, still redirect on error
-       router.push('/login');
+       router.push('/login'); // Still redirect on error
     }
   };
 
@@ -86,35 +72,151 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       toast({ title: "Configuration Error", description: "Auth service unavailable. Cannot resend verification.", variant: "destructive" });
       return;
     }
-    // Use mock user for verification simulation in dev mode
-    if (!mockUser) {
-       toast({ title: "Dev Error", description: "Mock user not found.", variant: "destructive" });
+    if (!user) {
+       toast({ title: "Error", description: "User not found.", variant: "destructive" });
        return;
     }
 
     setResendingVerification(true);
+     // For resending, we often need an action code setting pointing back to the app
+     const actionCodeSettings = {
+        url: `${window.location.origin}/login`, // Or a dedicated verification landing page
+        handleCodeInApp: true,
+      };
+
     try {
-       // Simulate API call for verification resend
-       await new Promise(resolve => setTimeout(resolve, 1000));
+       await sendEmailVerification(user, actionCodeSettings);
        toast({
-          title: "Verification Email Resent (Simulated)",
-          description: `Sent to ${mockUser.email}. Please check your inbox (and spam folder).`,
+          title: "Verification Email Resent",
+          description: `Sent to ${user.email}. Please check your inbox (and spam folder).`,
        });
     } catch (err: any) {
-      // This catch block might not be reached in simulation but kept for structure
-      console.error("Resend verification error simulation (should not happen):", err);
-      let resendError = "Could not resend verification email (Simulated Error).";
+      console.error("Resend verification error:", err);
+      let resendError = "Could not resend verification email. Please try again later.";
+       if (err.code === 'auth/too-many-requests') {
+          resendError = "Too many requests to resend verification email. Please wait a while before trying again.";
+       } else if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
+          resendError = "Invalid Firebase configuration preventing email resend. Check .env.local and restart server.";
+       }
       toast({ title: "Resend Failed", description: resendError, variant: "destructive" });
     } finally {
       setResendingVerification(false);
     }
   };
 
+  // --- Handle Loading State ---
+  if (loading) {
+    return (
+       <SidebarProvider>
+        <Sidebar collapsible="icon" variant="sidebar" side="left" className="bg-sidebar">
+             <SidebarHeader className="items-center justify-center group-data-[collapsible=icon]:justify-center p-2">
+               <Skeleton className="h-8 w-36 rounded-md group-data-[collapsible=icon]:hidden" />
+               <Skeleton className="h-8 w-8 rounded-full hidden group-data-[collapsible=icon]:block" />
+             </SidebarHeader>
+             <SidebarContent className="p-2 space-y-2">
+                <Skeleton className="h-8 w-full rounded-md" />
+                <Skeleton className="h-8 w-full rounded-md" />
+                <Skeleton className="h-8 w-full rounded-md" />
+             </SidebarContent>
+             <SidebarFooter className="p-2 items-center">
+                <Skeleton className="h-10 w-full rounded-md" />
+                <Skeleton className="h-8 w-full rounded-md" />
+             </SidebarFooter>
+          </Sidebar>
+          <SidebarInset className="p-6 bg-secondary flex items-center justify-center">
+            <Card className="w-full max-w-md text-center">
+                 <CardHeader>
+                    <CardTitle className="flex justify-center items-center">
+                         <Loader2 className="mr-2 h-6 w-6 animate-spin text-primary" /> Loading Dashboard...
+                     </CardTitle>
+                     <CardDescription>Checking authentication status.</CardDescription>
+                 </CardHeader>
+                 <CardContent>
+                     <Skeleton className="h-4 w-3/4 mx-auto rounded-md" />
+                 </CardContent>
+            </Card>
+          </SidebarInset>
+        </SidebarProvider>
+    );
+  }
 
-  // --- Render regular dashboard ---
-  // REMOVED all conditional rendering based on auth/verification status.
-  // The layout now directly renders the sidebar and content structure,
-  // relying on the mockUser data above.
+  // --- Handle Unauthenticated User ---
+  if (!user) {
+     // Redirect to login page if user is not authenticated
+     // This check might be redundant if AuthProvider redirects, but good for clarity
+     if (typeof window !== 'undefined') {
+        router.push('/login');
+     }
+     // Render minimal content while redirecting
+     return (
+        <div className="flex items-center justify-center min-h-screen bg-secondary">
+            <Card className="w-full max-w-md text-center">
+                 <CardHeader>
+                    <CardTitle className="flex justify-center items-center">
+                         <ShieldAlert className="mr-2 h-6 w-6 text-destructive" /> Access Denied
+                     </CardTitle>
+                     <CardDescription>Redirecting to login...</CardDescription>
+                 </CardHeader>
+                 <CardContent>
+                      <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
+                 </CardContent>
+            </Card>
+        </div>
+     );
+  }
+
+  // --- Handle Unverified Email ---
+  if (!emailVerified) {
+    return (
+        <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
+            <Card className="w-full max-w-lg shadow-lg">
+                <CardHeader className="text-center">
+                    <CardTitle className="text-2xl font-bold text-primary flex items-center justify-center">
+                        <MailWarning className="mr-2 h-6 w-6 text-destructive" /> Email Verification Required
+                    </CardTitle>
+                    <CardDescription>Your email address needs to be verified to access the dashboard.</CardDescription>
+                </CardHeader>
+                <CardContent className="text-center space-y-4">
+                    <p className="text-muted-foreground">
+                        A verification email has been sent to <span className="font-medium text-foreground">{user.email}</span>.
+                        Please check your inbox (and spam folder) and click the verification link.
+                    </p>
+                     <Alert variant="default">
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertTitle>Not seeing the email?</AlertTitle>
+                        <AlertDescription>
+                            If you haven't received the email after a few minutes, you can resend it.
+                        </AlertDescription>
+                    </Alert>
+                </CardContent>
+                <CardFooter className="flex flex-col sm:flex-row justify-center items-center gap-4">
+                    <Button
+                        onClick={handleResendVerification}
+                        disabled={resendingVerification || !auth} // Disable if resending or auth not ready
+                        className="w-full sm:w-auto bg-accent hover:bg-accent/90 text-accent-foreground"
+                    >
+                        {resendingVerification ? (
+                            <> <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Resending...</>
+                        ) : (
+                            <> <RefreshCw className="mr-2 h-4 w-4" /> Resend Verification Email</>
+                        )}
+                    </Button>
+                    <Button
+                        variant="outline"
+                        onClick={handleLogout}
+                        disabled={!auth}
+                        className="w-full sm:w-auto"
+                    >
+                        <LogOut className="mr-2 h-4 w-4" /> Logout
+                    </Button>
+                </CardFooter>
+            </Card>
+        </div>
+    );
+  }
+
+
+  // --- Render regular dashboard if authenticated and verified ---
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon" variant="sidebar" side="left">
@@ -179,17 +281,18 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         <SidebarFooter className="p-2 items-center">
            <div className="flex items-center gap-2 p-2 rounded-md hover:bg-sidebar-accent w-full group-data-[collapsible=icon]:justify-center">
              <Avatar className="h-8 w-8">
-              {/* Display mock user avatar */}
+              {/* Display user avatar */}
+               <AvatarImage src={user?.photoURL ?? undefined} alt={user?.displayName ?? user?.email ?? 'User'} />
               <AvatarFallback>{getInitials(user?.email)}</AvatarFallback>
              </Avatar>
             <div className="flex flex-col group-data-[collapsible=icon]:hidden">
-               {/* Display mock user email */}
+               {/* Display user email */}
                <span className="text-sm font-medium truncate">{user?.email}</span>
                {/* Add user role if available */}
                {/* <span className="text-xs text-muted-foreground">Contractor</span> */}
              </div>
            </div>
-           <Button variant="ghost" size="sm" className="w-full justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0" onClick={handleLogout} disabled={!auth && process.env.NODE_ENV !== 'development'}>
+           <Button variant="ghost" size="sm" className="w-full justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0" onClick={handleLogout} disabled={!auth}>
             <LogOut className="mr-2 h-4 w-4 group-data-[collapsible=icon]:mr-0" />
             <span className="group-data-[collapsible=icon]:hidden">Logout</span>
           </Button>
@@ -205,3 +308,4 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     </SidebarProvider>
   );
 }
+

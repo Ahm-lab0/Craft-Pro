@@ -17,9 +17,9 @@ const EstimateItemSchema = z.object({
   id: z.string().describe("A unique identifier for the line item."),
   type: z.enum(['MATERIAL', 'LABOR', 'COST']).describe("The type of the line item (Material, Labor, or Other Cost)."),
   description: z.string().describe("The description of the item or service."),
-  quantity: z.number().optional().describe("The quantity of the item (if specified)."),
-  unitCost: z.number().optional().describe("The cost per unit of the item (if specified)."),
-  total: z.number().optional().describe("The total cost for this line item (if specified).")
+  quantity: z.number().optional().nullable().describe("The quantity of the item (if specified)."), // Allow null
+  unitCost: z.number().optional().nullable().describe("The cost per unit of the item (if specified)."), // Allow null
+  total: z.number().optional().nullable().describe("The total cost for this line item (if specified).") // Allow null
 });
 export type EstimateItem = z.infer<typeof EstimateItemSchema>;
 
@@ -48,18 +48,21 @@ export type ProcessEstimateOutput = z.infer<typeof ProcessEstimateOutputSchema>;
  * @returns A promise resolving to the raw extracted data (structure depends on OCR).
  */
 async function runOCRProcessing(imageDataUri: string): Promise<unknown> {
-  console.log("Running OCR processing placeholder...");
+  console.log("Running OCR processing placeholder for image starting with:", imageDataUri.substring(0, 50) + "...");
   // Simulate OCR result
   const mockOcrResult = [
     { description: "Drywall Sheets (4x8)", quantity_text: "10", price_text: "$15.50 each" },
     { description: "Joint Compound", quantity: 2, unit: "bucket", price_total: 30.00 },
-    { description: "Labor - Installation", hours: 16, rate: "$50/hr" },
+    { description: "Labor - Installation", hours: "16", rate: "$50/hr" }, // Hours as string
     { description: "Paint - White", quantity: "1", unit: "gallon", cost: "$40" },
     { description: "Permit Fee", total_cost: 150 },
+    { description: "Screws", quantity_text: null, price_total: 12.50 }, // Null quantity
+    { description: "Tape", quantity_text: "5 rolls", price_text: null }, // Null price
+    { description: "Malformed Item" } // Missing values
   ];
   // Simulate network delay
   await new Promise(resolve => setTimeout(resolve, 1500));
-  console.log("OCR Placeholder finished.");
+  console.log("OCR Placeholder finished. Raw result:", mockOcrResult);
   // TODO: Add actual Genkit call here using imageDataUri
   // Example (conceptual):
   // const response = await ai.generate({
@@ -83,51 +86,75 @@ async function runOCRProcessing(imageDataUri: string): Promise<unknown> {
 async function validateEstimateItems(processedData: unknown): Promise<EstimateItem[]> {
     console.log("Validating estimate items placeholder...");
     if (!Array.isArray(processedData)) {
+        console.error("Validation Error: OCR processing did not return an array. Received:", typeof processedData);
         throw new Error("OCR processing did not return an array.");
     }
 
-    const validatedItems: EstimateItem[] = processedData.map((item: any, index: number) => {
-        let type: EstimateItem['type'] = 'COST';
-        if (typeof item.description === 'string') {
-            const lowerDesc = item.description.toLowerCase();
-            if (lowerDesc.includes('labor')) type = 'LABOR';
-            else if (lowerDesc.includes('material') || lowerDesc.includes('sheet') || lowerDesc.includes('paint') || lowerDesc.includes('compound')) type = 'MATERIAL';
-        }
-        const quantity = parseInt(item.quantity || item.quantity_text || '1', 10) || undefined;
-        const unitCostStr = (item.unitCost || item.price_text || item.rate || item.cost || '').replace(/[^0-9.]/g, '');
-        const unitCost = parseFloat(unitCostStr) || undefined;
-        const totalCostStr = (item.total || item.total_cost || item.price_total || '').toString().replace(/[^0-9.]/g, '');
-        let total = parseFloat(totalCostStr) || undefined;
-        if (!total && quantity && unitCost) total = quantity * unitCost;
-
-        const validatedItem: EstimateItem = {
-            id: `item-${Date.now()}-${index}`,
-            type: type,
-            description: item.description || 'Unknown Item',
-            quantity: quantity,
-            unitCost: unitCost,
-            total: total,
-        };
+    const validatedItemsPromises = processedData.map(async (item: any, index: number): Promise<EstimateItem | null> => {
         try {
-            // Use the internal schema for parsing
-            return EstimateItemSchema.parse(validatedItem);
-        } catch (e) {
-            console.warn(`Failed to validate item ${index}:`, item, e);
-            // Create a placeholder error item - ensure it conforms to the schema minimally
-            return {
-                 id: `error-${Date.now()}-${index}`,
-                 type: 'COST',
-                 description: `Invalid Item (Validation Failed): ${item.description || 'Unknown'}`,
-                 quantity: undefined,
-                 unitCost: undefined,
-                 total: undefined,
-            };
-        }
-    }).filter(item => item.id.startsWith('item-')); // Filter out items that failed validation severely
+            let type: EstimateItem['type'] = 'COST'; // Default type
+            const description = item?.description ?? `Unknown Item ${index + 1}`; // Default description
 
-    console.log("Validation Placeholder finished.");
-    // TODO: Add actual Genkit validation logic if needed
-    return validatedItems;
+            if (typeof description === 'string') {
+                const lowerDesc = description.toLowerCase();
+                if (lowerDesc.includes('labor') || lowerDesc.includes('install')) type = 'LABOR';
+                else if (lowerDesc.includes('material') || lowerDesc.includes('sheet') || lowerDesc.includes('paint') || lowerDesc.includes('compound') || lowerDesc.includes('screw') || lowerDesc.includes('tape')) type = 'MATERIAL';
+            }
+
+            // Safely parse quantity
+            const quantityStr = String(item?.quantity ?? item?.quantity_text ?? item?.hours ?? '');
+            const quantityMatch = quantityStr.match(/^[0-9]+/); // Extract leading numbers
+            const quantity = quantityMatch ? parseInt(quantityMatch[0], 10) : null;
+
+            // Safely parse unit cost
+            const unitCostStrSource = String(item?.unitCost ?? item?.price_text ?? item?.rate ?? item?.cost ?? '');
+            const unitCostStr = unitCostStrSource.replace(/[^0-9.]/g, ''); // Remove non-numeric chars except dot
+            const unitCost = unitCostStr ? parseFloat(unitCostStr) : null;
+
+            // Safely parse total
+            const totalCostStrSource = String(item?.total ?? item?.total_cost ?? item?.price_total ?? '');
+            const totalCostStr = totalCostStrSource.replace(/[^0-9.]/g, ''); // Remove non-numeric chars except dot
+            let total = totalCostStr ? parseFloat(totalCostStr) : null;
+
+            // Calculate total if missing and possible
+            if (total === null && quantity !== null && unitCost !== null) {
+                total = quantity * unitCost;
+            }
+
+            const rawItemData: Omit<EstimateItem, 'id'> = {
+                type: type,
+                description: description,
+                quantity: quantity,
+                unitCost: unitCost,
+                total: total,
+            };
+
+            // Use Zod schema to parse and validate the constructed object
+             const validationResult = await EstimateItemSchema.omit({ id: true }).safeParseAsync(rawItemData);
+
+             if (validationResult.success) {
+                return {
+                    id: `item-${Date.now()}-${index}`,
+                    ...validationResult.data,
+                 };
+            } else {
+                console.warn(`Validation Failed for item ${index}:`, validationResult.error.errors, "Raw Data:", item);
+                // Return null for items that fail validation
+                return null;
+            }
+        } catch (e) {
+            console.error(`Unexpected Error during validation of item ${index}:`, e, "Raw Data:", item);
+            // Return null for items that cause unexpected errors
+            return null;
+        }
+    });
+
+    // Wait for all validation promises to resolve and filter out nulls
+    const resolvedItems = await Promise.all(validatedItemsPromises);
+    const finalValidatedItems = resolvedItems.filter((item): item is EstimateItem => item !== null);
+
+    console.log(`Validation Placeholder finished. Successfully validated ${finalValidatedItems.length} items.`);
+    return finalValidatedItems;
 }
 
 
@@ -194,12 +221,19 @@ export async function processEstimate(
         return { items: [], error: 'No image file provided or file is empty.' };
     }
 
+    // Basic MIME type check
+    if (!imageFile.type.startsWith('image/')) {
+       return { items: [], error: 'Invalid file type. Please upload an image.' };
+    }
+
     try {
+        console.log(`Processing image: ${imageFile.name}, Size: ${imageFile.size}, Type: ${imageFile.type}`);
         // Convert the image file to a data URI for the flow
         const imageDataUri = await convertImageToDataUri(imageFile);
 
         // Call the Genkit flow with the data URI
         const result = await processEstimateFlow({ imageDataUri });
+        console.log("Genkit flow result:", result);
 
         // The flow's output structure matches ProcessEstimateOutput, so return it directly
         return result;
