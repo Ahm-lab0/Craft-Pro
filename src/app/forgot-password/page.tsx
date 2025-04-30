@@ -51,7 +51,11 @@ export default function ForgotPasswordPage() {
     } catch (err: any) {
       console.error("Password reset error:", err);
       let errorMessage = "Failed to send password reset email. Please try again.";
-      if (err.code === 'auth/invalid-email') {
+      // Check for the specific API key error first
+      if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
+        errorMessage = "Invalid Firebase API Key. Please check your .env.local configuration and restart the server.";
+        console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+      } else if (err.code === 'auth/invalid-email') {
         errorMessage = "Please enter a valid email address.";
       } else if (err.code === 'auth/user-not-found') {
         // Avoid confirming if the email exists for security reasons
@@ -114,3 +118,4 @@ export default function ForgotPasswordPage() {
     </div>
   );
 }
+

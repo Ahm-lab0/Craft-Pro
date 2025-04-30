@@ -88,8 +88,8 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 
 ## Key Features Implemented
 
-*   **Authentication:** Firebase Auth for login and sign up.
-*   **Dashboard:** Basic dashboard layout using a custom ShadCN-based sidebar component.
+*   **Authentication:** Firebase Auth for login, sign up, password reset, and email verification. Session persistence options (keep logged in). Basic WebAuthn placeholder button.
+*   **Dashboard:** Protected dashboard layout using a custom ShadCN-based sidebar component. Handles unauthenticated and unverified email states.
 *   **Estimates Page:** Displays estimates fetched from Firestore (user-specific collection `users/{uid}/estimates`), handles loading/empty states, basic offline indicator.
 *   **QR Code Generation:** Page and functionality to generate client acceptance QR codes using a Genkit flow (`generateClientAcceptancePageFlow`). Displays the QR code for a given Quote ID. QR generation is integrated into the EstimateCard component as well.
 *   **Styling:** Uses ShadCN UI components and Tailwind CSS with a custom theme defined in `src/app/globals.css`.
@@ -98,13 +98,31 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 ## Troubleshooting
 
 *   **`FirebaseError: Firebase: Error (auth/api-key-not-valid...`:**
-    *   **MOST LIKELY CAUSE:** Your Firebase environment variables are not set up correctly in `.env.local`.
+    *   **MOST LIKELY CAUSE:** Your Firebase environment variables are not set up correctly in `.env.local`. This is the most common reason for authentication failures.
     *   **Checklist:**
-        1.  Did you create the `.env.local` file in the **root** of your project?
-        2.  Did you copy the **correct** values from your Firebase project settings (Web app config)? Double-check the `apiKey`.
-        3.  Did you **prefix every variable** name with `NEXT_PUBLIC_` (e.g., `NEXT_PUBLIC_FIREBASE_API_KEY`)? This is required by Next.js for browser access.
-        4.  Did you **restart** your development server (`npm run dev`) after creating or modifying `.env.local`? This is absolutely necessary.
-        5.  If you recently created the Firebase project or web app, wait a minute or two for the configuration to fully propagate.
-    *   **Still not working?** Try clearing the Next.js cache by deleting the `.next` folder in your project and restarting the server again.
-*   **Firestore Permissions:** Ensure your Firestore security rules allow authenticated users to read/write to their respective `users/{uid}/estimates` collections. You might need to adjust rules in the Firebase console under Firestore Database > Rules. Default rules often restrict access.
-```
+        1.  Did you create the `.env.local` file in the **root** of your project (same level as `package.json`)?
+        2.  Did you copy the **correct** values from your Firebase project settings (Web app config)? Double-check the `apiKey`. Make sure there are no extra spaces or characters.
+        3.  Did you **prefix every Firebase variable** name with `NEXT_PUBLIC_` (e.g., `NEXT_PUBLIC_FIREBASE_API_KEY`)? This is required by Next.js for browser access. Variables without this prefix will not work on the client-side.
+        4.  Did you **restart** your development server (`npm run dev`) after creating or modifying `.env.local`? This is absolutely necessary for Next.js to pick up the changes. Simply saving the file is not enough.
+        5.  If you recently created the Firebase project or web app, wait a minute or two for the configuration to fully propagate on Firebase's side.
+    *   **Still not working?**
+        *   Try clearing the Next.js cache: delete the `.next` folder in your project and restart the server (`npm run dev`).
+        *   Verify that the API key is enabled in your Google Cloud Console for the associated Firebase project.
+        *   Ensure there are no typos in the variable names within `.env.local` or in the `src/lib/firebase/config.ts` file.
+        *   Temporarily add `console.log('API Key:', process.env.NEXT_PUBLIC_FIREBASE_API_KEY);` in `src/lib/firebase/config.ts` (before `initializeApp`) and check your browser's developer console and your terminal (where `npm run dev` is running) to see if the key is being loaded. **Remove this log after debugging.**
+*   **Firestore Permissions:** Ensure your Firestore security rules allow authenticated users to read/write to their respective `users/{uid}/estimates` collections. You might need to adjust rules in the Firebase console under Firestore Database > Rules. Default rules often restrict access. You'll need rules like:
+    ```firestore
+    rules_version = '2';
+    service cloud.firestore {
+      match /databases/{database}/documents {
+        // Allow reads/writes to a user's own estimates collection if authenticated
+        match /users/{userId}/estimates/{estimateId} {
+          allow read, write: if request.auth != null && request.auth.uid == userId;
+        }
+      }
+    }
+    ```
+*   **Email Verification Issues:**
+    *   Check your spam/junk folder for the verification email.
+    *   Ensure the email address used during signup was correct.
+    *   If resending fails, check the browser console for specific errors (`auth/too-many-requests`, etc.).

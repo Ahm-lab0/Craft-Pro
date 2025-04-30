@@ -38,12 +38,13 @@ if (
     !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     ! CRITICAL FIREBASE CONFIG ERROR:                                              !
     ! Missing one or more required Firebase environment variables.                 !
+    ! This is the most likely cause of 'auth/api-key-not-valid' errors.            !
     !                                                                              !
     ! Please ensure the following variables are correctly set in your .env.local   !
     ! file and prefixed with NEXT_PUBLIC_:                                         !
-    !   - NEXT_PUBLIC_FIREBASE_API_KEY                                             !
-    !   - NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN                                         !
-    !   - NEXT_PUBLIC_FIREBASE_PROJECT_ID                                          !
+    !   - NEXT_PUBLIC_FIREBASE_API_KEY=${firebaseConfig.apiKey ? '****** (set)' : 'MISSING!'} !
+    !   - NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${firebaseConfig.authDomain ? firebaseConfig.authDomain : 'MISSING!'} !
+    !   - NEXT_PUBLIC_FIREBASE_PROJECT_ID=${firebaseConfig.projectId ? firebaseConfig.projectId : 'MISSING!'} !
     !   - NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET (optional but recommended)           !
     !   - NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID (optional)                      !
     !   - NEXT_PUBLIC_FIREBASE_APP_ID (optional)                                   !
