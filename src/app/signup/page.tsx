@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth'; // Import sendEmailVerification
 import { auth } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from 'next/navigation';
-import { UserPlus } from 'lucide-react';
+import { UserPlus, MailCheck } from 'lucide-react'; // Add MailCheck icon
 
 export default function SignupPage() {
   const [email, setEmail] = useState('');
@@ -51,11 +51,26 @@ export default function SignupPage() {
 
 
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+
+      // Send verification email
+      await sendEmailVerification(user);
+
       toast({
-        title: "Sign Up Successful",
-        description: "Your account has been created. Please log in.",
+        title: "Sign Up Almost Complete!",
+        description: (
+            <div>
+                <p>Your account has been created.</p>
+                <p className="font-semibold mt-2">Please check your email ({email}) and click the verification link to activate your account before logging in.</p>
+            </div>
+        ),
+        duration: 10000, // Keep toast longer
       });
+
+      // Optionally, sign the user out until they verify
+      // await signOut(auth);
+
       router.push('/login'); // Redirect to login page after successful sign up
     } catch (err: any) {
       console.error("Sign up error:", err);
@@ -66,6 +81,12 @@ export default function SignupPage() {
         errorMessage = "Please enter a valid email address.";
       } else if (err.code === 'auth/weak-password') {
         errorMessage = "Password is too weak. Please choose a stronger password.";
+       } else if (err.code === 'auth/network-request-failed') {
+          errorMessage = "Network error. Please check your internet connection.";
+       } else if (err.code === 'auth/operation-not-allowed') {
+         // This might happen if email/password sign-in is disabled in Firebase console
+         errorMessage = "Email/password sign-up is currently disabled.";
+         console.error("Ensure Email/Password sign-in provider is enabled in your Firebase project's Authentication settings.");
       }
       setError(errorMessage);
       toast({

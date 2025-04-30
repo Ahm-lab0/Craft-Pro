@@ -3,20 +3,18 @@
 
 import type { User } from 'firebase/auth';
 import React, { createContext, useContext } from 'react';
-import { useAuth } from '@/hooks/use-auth';
+import { useAuth, type AuthState } from '@/hooks/use-auth'; // Import AuthState type
 import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton for loading state
 
-interface AuthContextType {
-  user: User | null;
-  loading: boolean;
-}
+// Use AuthState from the hook for the context type
+type AuthContextType = AuthState;
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, loading } = useAuth();
+  const authState = useAuth(); // Get the full auth state object
 
-  if (loading) {
+  if (authState.loading) {
     // Render a loading indicator or skeleton screen while checking auth state
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -26,7 +24,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading }}>
+    // Provide the entire authState object (user, loading, emailVerified)
+    <AuthContext.Provider value={authState}>
       {children}
     </AuthContext.Provider>
   );
