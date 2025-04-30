@@ -2,8 +2,10 @@
 'use client';
 
 import React from 'react';
-import { useFormState, useFormStatus } from 'react-dom';
-import { processEstimate, type ProcessEstimateOutput, type EstimateItem } from '@/lib/ai/flow'; // Correct import path and types
+// useFormStatus needs to be imported from 'react-dom'
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom'; // Correct import from 'react-dom'
+import { processEstimate, type ProcessEstimateOutput, type EstimateItem } from '@/lib/ai/flow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,10 +13,10 @@ import { Label } from '@/components/ui/label';
 import { AlertTriangle, Loader2, Upload, List } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { DashboardLayout } from '@/components/dashboard/dashboard-layout'; // Import DashboardLayout
+import { DashboardLayout } from '@/components/dashboard/dashboard-layout';
 
 function SubmitButton() {
-  const { pending } = useFormStatus();
+  const { pending } = useFormStatus(); // This hook is from react-dom
   return (
     <Button type="submit" disabled={pending} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
       {pending ? (
@@ -33,7 +35,8 @@ function SubmitButton() {
 export default function HomePage() {
   // Initialize state correctly matching ProcessEstimateOutputSchema
   const initialState: ProcessEstimateOutput = { items: [], error: null };
-  const [state, formAction] = useFormState(processEstimate, initialState);
+  // Use useActionState from React instead of useFormState from react-dom
+  const [state, formAction] = useActionState(processEstimate, initialState);
 
   return (
     <DashboardLayout> {/* Wrap content with DashboardLayout */}
@@ -103,3 +106,4 @@ export default function HomePage() {
     </DashboardLayout>
   );
 }
+
