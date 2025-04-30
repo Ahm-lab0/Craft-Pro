@@ -35,14 +35,17 @@ export default function LoginPage() {
     setVerificationError(null); // Reset verification error on new login attempt
 
     // --- Firebase Auth Check ---
+    // Crucial check: Ensure Firebase Auth has been initialized correctly.
+    // This is the most common cause of 'auth/api-key-not-valid' errors.
     if (!auth) {
-        const configError = "Firebase Auth is not initialized. Please check your Firebase configuration in .env.local and restart the server.";
+        const configError = "Firebase Auth is not initialized. This is critical! Please check your Firebase configuration in .env.local (ensure all NEXT_PUBLIC_ variables are correct) and RESTART your development server.";
         console.error(configError);
         setError(configError);
         toast({
             title: "Configuration Error",
-            description: "Firebase authentication service is not available.",
+            description: "Firebase Auth service is unavailable. Check console & README.",
             variant: "destructive",
+            duration: 10000, // Make error visible longer
         });
         setLoading(false);
         return;
@@ -80,9 +83,9 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error("Login error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-       // Check for the specific API key error first
+       // Check for the specific API key error first - this might still occur if the key is wrong but initialization didn't throw
        if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-         errorMessage = "Invalid Firebase API Key. Please check your .env.local configuration and restart the server.";
+         errorMessage = "Invalid Firebase API Key configuration. Please check your .env.local file and restart the server. See README troubleshooting.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
       } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
           errorMessage = "Invalid email or password.";
@@ -106,32 +109,33 @@ export default function LoginPage() {
   };
 
   const handleResendVerification = async () => {
-     if (!auth.currentUser) {
-        // This scenario might happen if the user tried to log in, failed verification,
-        // got signed out, and then tries to resend without logging in again.
-        // We need *some* user context, even if unverified, to resend.
-        // A simple approach is to prompt login again.
-        setError("Please attempt to log in again to resend the verification email.");
+      // --- Firebase Auth Check ---
+      if (!auth) {
+        setError("Firebase Auth service is unavailable. Cannot resend verification.");
+        toast({ title: "Configuration Error", description: "Auth service not ready.", variant: "destructive" });
+        return;
+      }
+      // --- End Firebase Auth Check ---
+
+     // Need a valid, even if unverified, user reference to send email
+     // Re-attempting login briefly *could* populate auth.currentUser if needed,
+     // but that's complex. Simplest is to rely on the user object potentially
+     // still available from the initial failed login attempt IF the user hasn't navigated away.
+     // Let's use the *current* auth.currentUser, which might be null.
+     const userToVerify = auth.currentUser;
+
+     if (!userToVerify || !userToVerify.email) {
+        // If no currentUser, we can't reliably resend without re-authentication.
+        // Prompt the user to try logging in again first, which sets the context.
+        setError("Please attempt to log in again first to resend the verification email for your account.");
         setVerificationError(null); // Clear specific verification error
-        toast({ title: "Action Required", description: "Please log in first.", variant: "destructive" });
+        toast({ title: "Action Required", description: "Login needed to identify account.", variant: "destructive" });
         return;
       }
 
     setResendingVerification(true);
     setError(null); // Clear general errors
     try {
-       // It's safer to use auth.currentUser which might still be populated
-       // even after the signOut in handleLogin, or re-authenticate briefly.
-       // However, the simplest approach is to trust auth.currentUser if handleLogin logic keeps it.
-       // Let's assume auth.currentUser refers to the *attempted* login user here.
-       // **Important**: Firebase might clear currentUser quickly after signOut.
-       // A more robust solution might involve storing the email temporarily or
-       // requiring the user to re-enter credentials for resend.
-
-       // For simplicity, let's try using the current logic's user context if available:
-       const userToVerify = auth.currentUser;
-       if (!userToVerify) throw new Error("Could not find user context to resend verification.");
-
       await sendEmailVerification(userToVerify);
       setVerificationError("Verification email sent again. Please check your inbox (and spam folder)."); // Update message
       toast({
@@ -143,6 +147,8 @@ export default function LoginPage() {
        let resendError = "Could not resend verification email. Please try again later.";
        if (err.code === 'auth/too-many-requests') {
           resendError = "Too many requests to resend verification email. Please wait a while before trying again.";
+       } else if (err.code === 'auth/invalid-api-key') {
+          resendError = "Configuration error preventing email resend. Check Firebase setup.";
        }
        setError(resendError); // Show error as a general login error
        setVerificationError(null); // Clear specific verification message
@@ -191,7 +197,7 @@ export default function LoginPage() {
                 {verificationError}
                 <Button
                     variant="link"
-                    className="p-0 h-auto text-destructive font-semibold ml-1 underline"
+                    className="p-0 h-auto text-destructive font-semibold ml-1 underline disabled:text-destructive/70 disabled:no-underline"
                     onClick={handleResendVerification}
                     disabled={resendingVerification}
                 >
@@ -202,7 +208,9 @@ export default function LoginPage() {
           )}
 
           {/* General Login Error */}
-           {error && !verificationError && <p className="mb-4 text-sm text-destructive">{error}</p>}
+           {error && !verificationError && (
+                <p className="mb-4 text-sm text-destructive font-semibold">{error}</p>
+            )}
 
 
           <form onSubmit={handleLogin} className="space-y-4">
@@ -263,9 +271,11 @@ export default function LoginPage() {
             <Terminal className="h-4 w-4" />
             <AlertTitle>Feature Notes</AlertTitle>
             <AlertDescription>
-              <p><strong>Keep me logged in:</strong> Uses local browser storage to remember your session across browser restarts.</p>
-              <p className="mt-2"><strong>Biometric Login:</strong> This feature (using WebAuthn) allows secure login with your device's fingerprint or face recognition. It requires initial setup after password login and is currently a placeholder.</p>
-              <p className="mt-2"><strong>Email Verification:</strong> For security, you must verify your email address after signing up by clicking the link sent to your inbox.</p>
+              <ul className="list-disc pl-5 space-y-1 text-xs">
+                <li><strong>Keep me logged in:</strong> Uses local browser storage to remember your session across browser restarts. Uncheck for shared computers.</li>
+                <li><strong>Biometric Login:</strong> Placeholder for future secure login with device fingerprint/face recognition (WebAuthn).</li>
+                <li><strong>Email Verification:</strong> You must verify your email address after signing up by clicking the link sent to your inbox.</li>
+              </ul>
             </AlertDescription>
           </Alert>
         </CardContent>
@@ -276,4 +286,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

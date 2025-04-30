@@ -28,20 +28,18 @@ export default function SignupPage() {
     setError(null);
 
     // --- Firebase Auth Check ---
-    // This error (auth/api-key-not-valid) typically indicates that the Firebase
-    // configuration variables (API Key, Auth Domain, Project ID) are missing
-    // or incorrect in your .env.local file, or the server hasn't been restarted
-    // after updating the file. Please double-check your .env.local file and
-    // ensure all NEXT_PUBLIC_FIREBASE_... variables are correctly set.
-    // See README.md for detailed instructions.
+    // Crucial check: Ensure Firebase Auth has been initialized correctly.
+    // This is the most common cause of 'auth/api-key-not-valid' errors.
+    // It checks if the 'auth' object exported from config is valid.
     if (!auth) {
-        const configError = "Firebase Auth is not initialized. Please check your Firebase configuration in .env.local and restart the server.";
+        const configError = "Firebase Auth is not initialized. This is critical! Please check your Firebase configuration in .env.local (ensure all NEXT_PUBLIC_ variables are correct) and RESTART your development server.";
         console.error(configError);
         setError(configError);
         toast({
             title: "Configuration Error",
-            description: "Firebase authentication service is not available.",
+            description: "Firebase Auth service is unavailable. Check console & README.",
             variant: "destructive",
+            duration: 10000, // Make error visible longer
         });
         setLoading(false);
         return;
@@ -73,6 +71,7 @@ export default function SignupPage() {
 
 
     try {
+      // Attempt to create user ONLY if auth is initialized
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
@@ -97,9 +96,9 @@ export default function SignupPage() {
     } catch (err: any) {
       console.error("Sign up error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-       // Check for the specific API key error first
+       // Check for the specific API key error first - this might still occur if the key is wrong but initialization didn't throw
       if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-         errorMessage = "Invalid Firebase API Key. Please check your .env.local configuration and restart the server.";
+         errorMessage = "Invalid Firebase API Key configuration. Please check your .env.local file and restart the server. See README troubleshooting.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
       } else if (err.code === 'auth/email-already-in-use') {
         errorMessage = "This email address is already in use.";
@@ -133,6 +132,8 @@ export default function SignupPage() {
           <CardDescription>Enter your details to sign up for QuoteCraft Pro</CardDescription>
         </CardHeader>
         <CardContent>
+           {/* Display error message prominently */}
+           {error && <p className="mb-4 text-sm text-destructive font-semibold">{error}</p>}
           <form onSubmit={handleSignUp} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
@@ -170,7 +171,7 @@ export default function SignupPage() {
                 disabled={loading}
               />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {/* Error moved above the form for better visibility */}
             <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={loading}>
               {loading ? 'Creating Account...' : <> <UserPlus className="mr-2 h-4 w-4" /> Sign Up</>}
             </Button>
@@ -183,4 +184,3 @@ export default function SignupPage() {
     </div>
   );
 }
-
