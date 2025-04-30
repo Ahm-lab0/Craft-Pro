@@ -25,23 +25,24 @@ import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, 
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card"; // Ensure Card components are imported
 
 // --- DEVELOPMENT ONLY ---
 // Mock user for bypassing login during development
 const mockUser = {
   uid: 'mock-user-id',
   email: 'developer@example.com',
-  emailVerified: true,
+  emailVerified: true, // Assume email is verified for the mock user
   // Add other necessary user properties if needed by components
 };
 // --- END DEVELOPMENT ONLY ---
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   // --- DEVELOPMENT ONLY: Use mock user instead of real auth context ---
-  // const { user, loading, emailVerified } = useAuthContext();
-  const user = mockUser;
+  // const { user, loading, emailVerified } = useAuthContext(); // Real auth context commented out
+  const user = mockUser; // Use the mock user directly
   const loading = false; // Assume loading is finished
-  const emailVerified = true; // Assume email is verified
+  const emailVerified = true; // Assume email is verified for the mock user
   // --- END DEVELOPMENT ONLY ---
 
   const pathname = usePathname();
@@ -85,37 +86,24 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       toast({ title: "Configuration Error", description: "Auth service unavailable. Cannot resend verification.", variant: "destructive" });
       return;
     }
-    // --- DEVELOPMENT ONLY: Use mock user for verification ---
-    // if (!user) {
-    //   toast({ title: "Error", description: "User not found.", variant: "destructive" });
-    //   return;
-    // }
-    if (!mockUser) { // Check mock user in dev mode
+    // Use mock user for verification simulation in dev mode
+    if (!mockUser) {
        toast({ title: "Dev Error", description: "Mock user not found.", variant: "destructive" });
        return;
     }
-    // --- END DEVELOPMENT ONLY ---
 
     setResendingVerification(true);
     try {
-       // --- DEVELOPMENT ONLY: Use mock user logic ---
-       // await sendEmailVerification(user);
-       // Simulate API call
+       // Simulate API call for verification resend
        await new Promise(resolve => setTimeout(resolve, 1000));
        toast({
           title: "Verification Email Resent (Simulated)",
           description: `Sent to ${mockUser.email}. Please check your inbox (and spam folder).`,
        });
-       // --- END DEVELOPMENT ONLY ---
     } catch (err: any) {
-      console.error("Resend verification error:", err);
-      let resendError = "Could not resend verification email. Please try again later.";
-      if (err.code === 'auth/too-many-requests') {
-        resendError = "Too many requests to resend verification email. Please wait a while before trying again.";
-      } else if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-          resendError = "Invalid Firebase configuration preventing email resend. Check .env.local and restart server.";
-          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
-       }
+      // This catch block might not be reached in simulation but kept for structure
+      console.error("Resend verification error simulation (should not happen):", err);
+      let resendError = "Could not resend verification email (Simulated Error).";
       toast({ title: "Resend Failed", description: resendError, variant: "destructive" });
     } finally {
       setResendingVerification(false);
@@ -123,80 +111,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   };
 
 
-  // Display loading state until auth is resolved - TEMPORARILY DISABLED
-  // if (loading) {
-  //    return (
-  //     <div className="flex h-screen w-full">
-  //       {/* Skeleton Sidebar */}
-  //       <div className="w-64 border-r bg-secondary p-4 flex-col justify-between hidden md:flex">
-  //          <div>
-  //           <Skeleton className="h-10 w-3/4 mb-6 rounded-md" />
-  //           <Skeleton className="h-8 w-full mb-2 rounded-md" />
-  //           <Skeleton className="h-8 w-full mb-2 rounded-md" />
-  //           <Skeleton className="h-8 w-full mb-2 rounded-md" />
-  //         </div>
-  //         <Skeleton className="h-10 w-full rounded-md" />
-  //       </div>
-  //        {/* Skeleton Main Content */}
-  //       <div className="flex-1 p-6">
-  //          <div className="flex justify-end mb-4 md:hidden">
-  //             <Skeleton className="h-8 w-8 rounded-md" />
-  //          </div>
-  //          <Skeleton className="h-8 w-1/4 mb-6 rounded-md" />
-  //          <Skeleton className="h-48 w-full rounded-md" />
-  //       </div>
-  //     </div>
-  //   );
-  // }
-
-  // Redirect to login if not authenticated - TEMPORARILY DISABLED
-  // if (!user) {
-  //    // Use useEffect to avoid rendering during SSR check phase
-  //   React.useEffect(() => {
-  //     router.push('/login');
-  //   }, [router]);
-  //   return ( // Render minimal loading state during redirect
-  //      <div className="flex items-center justify-center min-h-screen">
-  //         <p>Redirecting to login...</p>
-  //      </div>
-  //   );
-  // }
-
-  // If user exists but email is not verified, show verification prompt - TEMPORARILY DISABLED
-  // if (user && !emailVerified) {
-  //   return (
-  //      <div className="flex flex-col items-center justify-center min-h-screen bg-secondary p-6">
-  //        <Card className="w-full max-w-md shadow-lg">
-  //           <CardHeader>
-  //               <CardTitle className="flex items-center text-xl text-destructive"> <MailWarning className="mr-2"/> Email Verification Required</CardTitle>
-  //               <CardDescription>Your account is not fully active yet.</CardDescription>
-  //           </CardHeader>
-  //           <CardContent className="space-y-4">
-  //               <p>Please check your email inbox (and spam folder) for the verification link sent to <strong>{user.email}</strong>.</p>
-  //               <p>Click the link in the email to activate your account.</p>
-  //                <Button
-  //                   variant="outline"
-  //                   className="w-full"
-  //                   onClick={handleResendVerification}
-  //                   disabled={resendingVerification || !auth} // Also disable if auth isn't ready
-  //               >
-  //                 {resendingVerification ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Resending...</> : <><RefreshCw className="mr-2 h-4 w-4"/> Resend Verification Email</>}
-  //               </Button>
-  //           </CardContent>
-  //            <CardFooter className="flex justify-between">
-  //                <Button variant="ghost" onClick={handleLogout} disabled={!auth}>Logout</Button>
-  //               <Button variant="link" asChild>
-  //                   <Link href="/login">Go to Login</Link>
-  //               </Button>
-  //            </CardFooter>
-  //        </Card>
-  //      </div>
-  //   );
-  // }
-
-
   // --- Render regular dashboard ---
-  // Removed conditional rendering based on auth/verification status for development purposes
+  // REMOVED all conditional rendering based on auth/verification status.
+  // The layout now directly renders the sidebar and content structure,
+  // relying on the mockUser data above.
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon" variant="sidebar" side="left">
@@ -261,10 +179,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         <SidebarFooter className="p-2 items-center">
            <div className="flex items-center gap-2 p-2 rounded-md hover:bg-sidebar-accent w-full group-data-[collapsible=icon]:justify-center">
              <Avatar className="h-8 w-8">
-              {/* Add user avatar logic if available */}
+              {/* Display mock user avatar */}
               <AvatarFallback>{getInitials(user?.email)}</AvatarFallback>
              </Avatar>
             <div className="flex flex-col group-data-[collapsible=icon]:hidden">
+               {/* Display mock user email */}
                <span className="text-sm font-medium truncate">{user?.email}</span>
                {/* Add user role if available */}
                {/* <span className="text-xs text-muted-foreground">Contractor</span> */}
@@ -280,9 +199,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         <div className="flex justify-end mb-4 md:hidden">
             <SidebarTrigger />
         </div>
+        {/* Render the actual page content passed as children */}
         {children}
       </SidebarInset>
     </SidebarProvider>
   );
 }
-
