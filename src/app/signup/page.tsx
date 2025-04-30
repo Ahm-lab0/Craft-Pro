@@ -27,6 +27,28 @@ export default function SignupPage() {
     setLoading(true);
     setError(null);
 
+    // --- Firebase Auth Check ---
+    // This error (auth/api-key-not-valid) typically indicates that the Firebase
+    // configuration variables (API Key, Auth Domain, Project ID) are missing
+    // or incorrect in your .env.local file, or the server hasn't been restarted
+    // after updating the file. Please double-check your .env.local file and
+    // ensure all NEXT_PUBLIC_FIREBASE_... variables are correctly set.
+    // See README.md for detailed instructions.
+    if (!auth) {
+        const configError = "Firebase Auth is not initialized. Please check your Firebase configuration in .env.local and restart the server.";
+        console.error(configError);
+        setError(configError);
+        toast({
+            title: "Configuration Error",
+            description: "Firebase authentication service is not available.",
+            variant: "destructive",
+        });
+        setLoading(false);
+        return;
+    }
+    // --- End Firebase Auth Check ---
+
+
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       setLoading(false);
@@ -75,7 +97,11 @@ export default function SignupPage() {
     } catch (err: any) {
       console.error("Sign up error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-      if (err.code === 'auth/email-already-in-use') {
+       // Check for the specific API key error first
+      if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
+         errorMessage = "Invalid Firebase API Key. Please check your .env.local configuration and restart the server.";
+         console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+      } else if (err.code === 'auth/email-already-in-use') {
         errorMessage = "This email address is already in use.";
       } else if (err.code === 'auth/invalid-email') {
         errorMessage = "Please enter a valid email address.";

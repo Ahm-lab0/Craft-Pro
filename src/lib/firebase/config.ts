@@ -10,6 +10,10 @@ import { getFunctions } from "firebase/functions";
 // them to be prefixed with `NEXT_PUBLIC_`.
 // These variables MUST be defined in a `.env.local` file in the project root.
 // See README.md for detailed setup instructions.
+//
+// If you encounter `FirebaseError: Firebase: Error (auth/api-key-not-valid...)`,
+// it almost certainly means these variables are missing, incorrect, or the
+// development server was not restarted after creating/modifying `.env.local`.
 // ---
 
 const firebaseConfig = {
@@ -40,8 +44,11 @@ if (
     !   - NEXT_PUBLIC_FIREBASE_API_KEY                                             !
     !   - NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN                                         !
     !   - NEXT_PUBLIC_FIREBASE_PROJECT_ID                                          !
+    !   - NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET (optional but recommended)           !
+    !   - NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID (optional)                      !
+    !   - NEXT_PUBLIC_FIREBASE_APP_ID (optional)                                   !
     !                                                                              !
-    ! After adding/modifying .env.local, YOU MUST RESTART your development server. !
+    ! >>> After adding/modifying .env.local, YOU MUST RESTART your development server. <<< !
     !                                                                              !
     ! Failure to configure these will result in errors like 'auth/api-key-not-valid'. !
     ! See README.md for detailed setup instructions.                               !
@@ -57,8 +64,27 @@ if (
 // Initialize Firebase
 // Use getApp() if already initialized to prevent errors during Next.js hot-reloading
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-const auth = getAuth(app);
-const db = getFirestore(app);
-const functions = getFunctions(app); // Initialize Functions
+let auth: ReturnType<typeof getAuth>;
+let db: ReturnType<typeof getFirestore>;
+let functions: ReturnType<typeof getFunctions>;
+
+try {
+  // Initialize services, potentially catching errors if config is bad
+  auth = getAuth(app);
+  db = getFirestore(app);
+  functions = getFunctions(app); // Initialize Functions
+} catch (error) {
+  console.error("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+  console.error("! Firebase Service Initialization Failed!      !");
+  console.error("! This likely means your Firebase config in    !");
+  console.error("! .env.local is incorrect or incomplete.       !");
+  console.error("! Please verify your NEXT_PUBLIC_ variables    !");
+  console.error("! and restart the development server.          !");
+  console.error("! Underlying Error:", error);
+  console.error("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+  // Depending on the severity, you might want to re-throw or handle differently
+  // throw error; // Uncomment to halt execution if config is invalid
+}
+
 
 export { app, auth, db, functions };
