@@ -1,5 +1,5 @@
 
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp, getApps, getApp, type FirebaseOptions } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
@@ -22,11 +22,14 @@ import { getFunctions } from "firebase/functions";
 
 console.log("--- Firebase Config Loading ---"); // Log when this module is evaluated
 
-const firebaseConfig = {
+// Use FirebaseOptions type for stricter config definition
+const firebaseConfig: FirebaseOptions = {
+  // Use NEXT_PUBLIC_FIREBASE_API_KEY for consistency with previous setup and Next.js convention
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "craft-pro.firebaseapp.com", // Provide fallback or ensure var exists
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "craft-pro", // Provide fallback or ensure var exists
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "craft-pro.appspot.com", // Provide fallback or ensure var exists
+  // Correctly reference environment variables, ensuring NEXT_PUBLIC_ prefix for client-side access
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   // measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID // Optional
@@ -40,21 +43,24 @@ const firebaseConfig = {
 console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_API_KEY:", process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? "Loaded" : "MISSING or undefined");
 console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:", process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ? "Loaded" : "MISSING or undefined");
 console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_PROJECT_ID:", process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ? "Loaded" : "MISSING or undefined");
+console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:", process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ? "Loaded" : "MISSING or undefined");
+console.log("[DEBUG] NEXT_PUBLIC_FIREBASE_APP_ID:", process.env.NEXT_PUBLIC_FIREBASE_APP_ID ? "Loaded" : "MISSING or undefined");
 console.log("[DEBUG] GOOGLE_GENAI_API_KEY (Server-side):", process.env.GOOGLE_GENAI_API_KEY ? "Loaded" : "MISSING or undefined (Expected on server)");
 */
 // --- END DEBUG LOGGING ---
 
 // Check if essential Firebase config variables are present during initialization.
-// This is the most likely cause of 'auth/api-key-not-valid'.
 let firebaseInitializationError = false;
 const missingVars: string[] = [];
 if (!firebaseConfig.apiKey) missingVars.push("NEXT_PUBLIC_FIREBASE_API_KEY");
 if (!firebaseConfig.authDomain) missingVars.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
 if (!firebaseConfig.projectId) missingVars.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
+// Add checks for other variables if they are strictly required by your app
+// if (!firebaseConfig.messagingSenderId) missingVars.push("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID");
+// if (!firebaseConfig.appId) missingVars.push("NEXT_PUBLIC_FIREBASE_APP_ID");
 
 if (missingVars.length > 0) {
     firebaseInitializationError = true;
-    // This warning is logged on the server during build/startup and potentially in the browser console.
     console.error(`
     ================================================================================
     | CRITICAL FIREBASE CONFIGURATION ERROR                                        |
@@ -81,23 +87,20 @@ ${missingVars.map(v => `    |    - ${v}`).join('\n')}
     `);
 }
 
-
 // Initialize Firebase
-// Use getApp() if already initialized to prevent errors during Next.js hot-reloading
-let app;
+let app: ReturnType<typeof initializeApp> | undefined;
 try {
-    // Only attempt initialization if essential vars are present
     if (!firebaseInitializationError) {
+        // Use getApp() if already initialized to prevent errors during Next.js hot-reloading
         app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-        console.log("Firebase App Initialized Successfully."); // Log success
+        console.log("Firebase App Initialized Successfully.");
     } else {
-        app = undefined; // Explicitly set to undefined if config is missing
+        app = undefined;
         console.warn("Firebase App Initialization SKIPPED due to missing configuration.");
     }
 } catch (error: any) {
-    // Catch initialization errors specifically (e.g., invalid config format)
     firebaseInitializationError = true;
-    app = undefined; // Ensure app is undefined if init fails
+    app = undefined;
     console.error(`
     ================================================================================
     | FIREBASE INITIALIZATION FAILED                                               |
@@ -126,23 +129,20 @@ if (app && !firebaseInitializationError) {
     try {
       auth = getAuth(app);
       db = getFirestore(app);
-      functions = getFunctions(app); // Initialize Functions
+      functions = getFunctions(app);
       console.log("Firebase Auth, Firestore, and Functions services obtained.");
     } catch (error: any) {
-      // Catch errors during service initialization (less likely if app init succeeded)
-      firebaseInitializationError = true; // Mark as error state
+      firebaseInitializationError = true;
       console.error("Firebase Service Initialization Failed! Error:", error.message || error);
-      // Clear the potentially partially initialized variables
       auth = undefined;
       db = undefined;
       functions = undefined;
     }
 } else {
-    // Ensure variables are undefined if the initial check failed or app init failed
     auth = undefined;
     db = undefined;
     functions = undefined;
-    if (!firebaseInitializationError) { // Log only if the initial error wasn't already logged
+    if (!firebaseInitializationError) {
         console.warn("Firebase app was not initialized. Services (Auth, Firestore, Functions) will be unavailable.");
     }
 }
