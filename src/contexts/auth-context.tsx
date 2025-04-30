@@ -14,14 +14,15 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const authState = useAuth(); // Get the full auth state object
 
-  if (authState.loading) {
-    // Render a loading indicator or skeleton screen while checking auth state
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Skeleton className="h-12 w-1/2 rounded-md" />
-      </div>
-    );
-  }
+  // TEMPORARILY DISABLED loading check to bypass login during development
+  // if (authState.loading) {
+  //   // Render a loading indicator or skeleton screen while checking auth state
+  //   return (
+  //     <div className="flex items-center justify-center min-h-screen">
+  //       <Skeleton className="h-12 w-1/2 rounded-md" />
+  //     </div>
+  //   );
+  // }
 
   return (
     // Provide the entire authState object (user, loading, emailVerified)
@@ -38,3 +39,4 @@ export const useAuthContext = () => {
   }
   return context;
 };
+
