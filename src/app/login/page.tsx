@@ -12,6 +12,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from 'next/navigation'; // Import useRouter
 import { LogIn } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Terminal } from "lucide-react";
+
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -26,6 +29,24 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
+    // --- Firebase Auth Check ---
+    // Ensure Firebase Auth object is available before attempting login.
+    // This helps diagnose issues if `auth` itself is null/undefined.
+    if (!auth) {
+        const configError = "Firebase Auth is not initialized. Please check your Firebase configuration in .env.local and restart the server.";
+        console.error(configError);
+        setError(configError);
+        toast({
+            title: "Configuration Error",
+            description: "Firebase authentication service is not available.",
+            variant: "destructive",
+        });
+        setLoading(false);
+        return;
+    }
+    // --- End Firebase Auth Check ---
+
+
     try {
       await signInWithEmailAndPassword(auth, email, password);
       toast({
@@ -36,11 +57,17 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error("Login error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
+       // Check for the specific API key error first
+       if (err.code === 'auth/invalid-api-key' || err.message.includes('auth/api-key-not-valid')) {
+         errorMessage = "Invalid Firebase API Key. Please check your .env.local configuration and restart the server.";
+         console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+      } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
           errorMessage = "Invalid email or password.";
       } else if (err.code === 'auth/too-many-requests') {
           errorMessage = "Too many login attempts. Please try again later.";
-      }
+      } else if (err.code === 'auth/network-request-failed') {
+          errorMessage = "Network error. Please check your internet connection.";
+       }
        setError(errorMessage);
       toast({
         title: "Login Failed",
@@ -90,6 +117,13 @@ export default function LoginPage() {
               {loading ? 'Logging in...' : <> <LogIn className="mr-2 h-4 w-4" /> Login</>}
             </Button>
           </form>
+           <Alert className="mt-6">
+            <Terminal className="h-4 w-4" />
+            <AlertTitle>Biometric Login Note</AlertTitle>
+            <AlertDescription>
+              Want fingerprint or face login? This requires the WebAuthn standard, which allows secure login using your device's built-in security features. Implementing it involves registering your device after your initial login. This feature is not yet available but could be added in the future.
+            </AlertDescription>
+          </Alert>
         </CardContent>
          <CardFooter className="flex flex-col items-center space-y-2 text-sm text-muted-foreground">
             <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Sign up</Link></p>
