@@ -80,7 +80,7 @@ export default function ForgotPasswordPage() {
           variant: "destructive",
       });
     } finally {
-       // Ensure loading is set to false unless it was already handled by 'user-not-found'
+       // Ensure loading is set to false unless it was already handled by 'user-not-found' case
        if (!success) { // Don't reset loading if success was set (for user-not-found case)
            setLoading(false);
        }

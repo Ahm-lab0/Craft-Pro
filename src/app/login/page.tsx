@@ -111,8 +111,11 @@ export default function LoginPage() {
   const handleResendVerification = async () => {
       // --- Firebase Auth Check ---
       if (!auth) {
-        setError("Firebase Auth service is unavailable. Cannot resend verification.");
-        toast({ title: "Configuration Error", description: "Auth service not ready.", variant: "destructive" });
+        const configError = "Firebase Auth is not initialized. Cannot resend verification. Check .env.local and restart server.";
+        console.error(configError);
+        setError(configError); // Show config error prominently
+        setVerificationError(null); // Clear specific verification error
+        toast({ title: "Configuration Error", description: "Auth service not ready. Check console & README.", variant: "destructive", duration: 10000 });
         return;
       }
       // --- End Firebase Auth Check ---
@@ -147,8 +150,9 @@ export default function LoginPage() {
        let resendError = "Could not resend verification email. Please try again later.";
        if (err.code === 'auth/too-many-requests') {
           resendError = "Too many requests to resend verification email. Please wait a while before trying again.";
-       } else if (err.code === 'auth/invalid-api-key') {
-          resendError = "Configuration error preventing email resend. Check Firebase setup.";
+       } else if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
+          resendError = "Invalid Firebase configuration preventing email resend. Check .env.local and restart server.";
+          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
        }
        setError(resendError); // Show error as a general login error
        setVerificationError(null); // Clear specific verification message

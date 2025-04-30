@@ -30,79 +30,94 @@ const firebaseConfig = {
 // If these are missing, Firebase SDK calls (especially Auth) will likely fail with 'auth/api-key-not-valid'.
 let firebaseInitializationError = false;
 if (
-    !firebaseConfig.apiKey ||
+    !firebaseConfig.apiKey || // API Key is CRUCIAL for auth
     !firebaseConfig.authDomain ||
     !firebaseConfig.projectId
 ) {
     firebaseInitializationError = true;
     // This warning is logged on the server during build/startup and potentially in the browser console.
     console.error(`
-    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    ! CRITICAL FIREBASE CONFIG ERROR:                                              !
-    ! Missing one or more required Firebase environment variables.                 !
-    ! This is the MOST LIKELY cause of 'auth/api-key-not-valid' errors.            !
-    !                                                                              !
-    ! Please ensure the following variables are correctly set in your .env.local   !
-    ! file and prefixed with NEXT_PUBLIC_:                                         !
-    !   - NEXT_PUBLIC_FIREBASE_API_KEY=${firebaseConfig.apiKey ? '****** (set)' : 'MISSING!'} !
-    !   - NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${firebaseConfig.authDomain ? firebaseConfig.authDomain : 'MISSING!'} !
-    !   - NEXT_PUBLIC_FIREBASE_PROJECT_ID=${firebaseConfig.projectId ? firebaseConfig.projectId : 'MISSING!'} !
-    !   - NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET (optional but recommended)           !
-    !   - NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID (optional)                      !
-    !   - NEXT_PUBLIC_FIREBASE_APP_ID (optional)                                   !
-    !                                                                              !
-    ! >>> After adding/modifying .env.local, YOU MUST RESTART your development server <<< !
-    ! >>>                        (e.g., stop 'npm run dev' and run it again).         <<< !
-    !                                                                              !
-    ! Failure to configure these WILL result in errors like 'auth/api-key-not-valid'.!
-    ! See README.md for detailed setup instructions.                               !
-    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+    ================================================================================
+    | CRITICAL FIREBASE CONFIGURATION ERROR                                        |
+    ================================================================================
+    | PROBLEM: Missing or invalid Firebase environment variables.                  |
+    |          This is the *most common cause* of Firebase auth errors,            |
+    |          especially "(auth/api-key-not-valid)".                             |
+    |                                                                              |
+    | ACTION REQUIRED:                                                             |
+    | 1. Ensure you have a file named exactly '.env.local' in the project root.    |
+    | 2. Verify the following variables are correctly set in '.env.local':         |
+    |    -> NEXT_PUBLIC_FIREBASE_API_KEY: ${firebaseConfig.apiKey ? '[SET]' : 'MISSING/INVALID!'}        |
+    |    -> NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${firebaseConfig.authDomain ? '[SET]' : 'MISSING!'}   |
+    |    -> NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${firebaseConfig.projectId ? '[SET]' : 'MISSING!'}    |
+    |    (Optional but recommended: STORAGE_BUCKET, MESSAGING_SENDER_ID, APP_ID)   |
+    | 3. Double-check that the values are copied EXACTLY from your Firebase        |
+    |    project settings (Web app config).                                        |
+    | 4. IMPORTANT: After creating or modifying '.env.local', YOU MUST            |
+    |    **RESTART** your development server (stop 'npm run dev' and run again).   |
+    |                                                                              |
+    | See the project README.md for detailed setup instructions.                   |
+    ================================================================================
     `);
-    // Consider throwing an error in development to make the issue more apparent
-    // if (process.env.NODE_ENV === 'development') {
-    //   throw new Error("Critical Firebase configuration missing. Check .env.local and restart the server.");
-    // }
 }
 
 
 // Initialize Firebase
 // Use getApp() if already initialized to prevent errors during Next.js hot-reloading
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+let app;
+try {
+    app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+} catch (error: any) {
+    // Catch initialization errors specifically (e.g., invalid config format)
+    firebaseInitializationError = true;
+    app = undefined; // Ensure app is undefined if init fails
+    console.error(`
+    ================================================================================
+    | FIREBASE INITIALIZATION FAILED                                               |
+    ================================================================================
+    | PROBLEM: The Firebase SDK failed to initialize.                              |
+    |          This usually happens if the config values in '.env.local' are       |
+    |          present but have an invalid format or are incorrect.                |
+    |                                                                              |
+    | ACTION REQUIRED:                                                             |
+    | 1. Double-check the values in your '.env.local' file against your           |
+    |    Firebase project settings (Web app config). Ensure no extra chars/spaces. |
+    | 2. Make sure the format is correct (e.g., 'projectId: "your-id"').          |
+    | 3. **RESTART** your development server after any changes.                    |
+    |                                                                              |
+    | Underlying Error: ${error.message || error}                                  |
+    ================================================================================
+    `);
+}
+
+// Initialize services only if the app was successfully initialized
 let auth: ReturnType<typeof getAuth> | undefined;
 let db: ReturnType<typeof getFirestore> | undefined;
 let functions: ReturnType<typeof getFunctions> | undefined;
 
-// Attempt initialization only if essential config seems present
-if (!firebaseInitializationError) {
+if (app && !firebaseInitializationError) {
     try {
-      // Initialize services, potentially catching errors if config is bad but passed the initial check
       auth = getAuth(app);
       db = getFirestore(app);
       functions = getFunctions(app); // Initialize Functions
     } catch (error: any) {
+      // Catch errors during service initialization (less likely if app init succeeded)
       firebaseInitializationError = true; // Mark as error state
-      console.error("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-      console.error("! Firebase Service Initialization Failed!      !");
-      console.error("! Even though initial config checks passed,    !");
-      console.error("! initializing Firebase services failed.       !");
-      console.error("! This might indicate an incorrect value in    !");
-      console.error("! your .env.local file (e.g., invalid format). !");
-      console.error("! Please double-check your NEXT_PUBLIC_ vars   !");
-      console.error("! and RESTART the development server.          !");
-      console.error("! Underlying Error:", error.message || error);
-      console.error("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+      console.error("Firebase Service Initialization Failed! Error:", error.message || error);
       // Clear the potentially partially initialized variables
       auth = undefined;
       db = undefined;
       functions = undefined;
     }
 } else {
-    // Ensure variables are undefined if the initial check failed
+    // Ensure variables are undefined if the initial check failed or app init failed
     auth = undefined;
     db = undefined;
     functions = undefined;
-    console.warn("Firebase services (Auth, Firestore, Functions) were NOT initialized due to missing configuration. App functionality requiring Firebase will fail.");
+    if (!firebaseInitializationError) { // Log only if the initial error wasn't already logged
+        console.warn("Firebase app was not initialized. Services (Auth, Firestore, Functions) will be unavailable.");
+    }
 }
 
-
+// Export potentially undefined services. Components using them MUST check for their existence.
 export { app, auth, db, functions };
