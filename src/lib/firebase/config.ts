@@ -66,7 +66,12 @@ if (
 // Use getApp() if already initialized to prevent errors during Next.js hot-reloading
 let app;
 try {
-    app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+    // Only attempt initialization if essential vars are present
+    if (!firebaseInitializationError) {
+        app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+    } else {
+        app = undefined; // Explicitly set to undefined if config is missing
+    }
 } catch (error: any) {
     // Catch initialization errors specifically (e.g., invalid config format)
     firebaseInitializationError = true;
@@ -115,7 +120,7 @@ if (app && !firebaseInitializationError) {
     db = undefined;
     functions = undefined;
     if (!firebaseInitializationError) { // Log only if the initial error wasn't already logged
-        console.warn("Firebase app was not initialized. Services (Auth, Firestore, Functions) will be unavailable.");
+        console.warn("Firebase app was not initialized due to missing config. Services (Auth, Firestore, Functions) will be unavailable.");
     }
 }
 

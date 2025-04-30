@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth'; // Import sendEmailVerification
-import { auth } from '@/lib/firebase/config';
+import { auth } from '@/lib/firebase/config'; // Import potentially undefined auth
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,7 +71,7 @@ export default function SignupPage() {
 
 
     try {
-      // Attempt to create user ONLY if auth is initialized
+      // Attempt to create user ONLY if auth is initialized (checked above)
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 

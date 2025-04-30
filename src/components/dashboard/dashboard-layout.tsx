@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut, sendEmailVerification } from "firebase/auth"; // Import sendEmailVerification
-import { auth } from "@/lib/firebase/config";
+import { auth } from "@/lib/firebase/config"; // Import potentially undefined auth
 import { useAuthContext } from "@/contexts/auth-context";
 import {
   Sidebar,
@@ -44,6 +44,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogout = async () => {
+    // Check if auth is initialized before attempting logout
+    if (!auth) {
+      toast({ title: "Configuration Error", description: "Auth service unavailable. Cannot logout.", variant: "destructive" });
+      return;
+    }
     try {
       await signOut(auth);
       router.push('/login'); // Redirect to login page after logout
@@ -55,6 +60,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   };
 
    const handleResendVerification = async () => {
+     // Check if auth is initialized before attempting to resend
+    if (!auth) {
+      toast({ title: "Configuration Error", description: "Auth service unavailable. Cannot resend verification.", variant: "destructive" });
+      return;
+    }
     if (!user) {
       toast({ title: "Error", description: "User not found.", variant: "destructive" });
       return;
@@ -71,7 +81,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       let resendError = "Could not resend verification email. Please try again later.";
       if (err.code === 'auth/too-many-requests') {
         resendError = "Too many requests to resend verification email. Please wait a while before trying again.";
-      }
+      } else if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
+          resendError = "Invalid Firebase configuration preventing email resend. Check .env.local and restart server.";
+          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+       }
       toast({ title: "Resend Failed", description: resendError, variant: "destructive" });
     } finally {
       setResendingVerification(false);
@@ -134,13 +147,13 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     variant="outline"
                     className="w-full"
                     onClick={handleResendVerification}
-                    disabled={resendingVerification}
+                    disabled={resendingVerification || !auth} // Also disable if auth isn't ready
                 >
                   {resendingVerification ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Resending...</> : <><RefreshCw className="mr-2 h-4 w-4"/> Resend Verification Email</>}
                 </Button>
             </CardContent>
              <CardFooter className="flex justify-between">
-                 <Button variant="ghost" onClick={handleLogout}>Logout</Button>
+                 <Button variant="ghost" onClick={handleLogout} disabled={!auth}>Logout</Button>
                 <Button variant="link" asChild>
                     <Link href="/login">Go to Login</Link>
                 </Button>
@@ -225,7 +238,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                {/* <span className="text-xs text-muted-foreground">Contractor</span> */}
              </div>
            </div>
-           <Button variant="ghost" size="sm" className="w-full justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0" onClick={handleLogout}>
+           <Button variant="ghost" size="sm" className="w-full justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0" onClick={handleLogout} disabled={!auth}>
             <LogOut className="mr-2 h-4 w-4 group-data-[collapsible=icon]:mr-0" />
             <span className="group-data-[collapsible=icon]:hidden">Logout</span>
           </Button>

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import Link from 'next/link'; // Import Link
 import { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification, signOut } from 'firebase/auth'; // Import persistence, sendEmailVerification, signOut
-import { auth } from '@/lib/firebase/config';
+import { auth } from '@/lib/firebase/config'; // Import potentially undefined auth
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
