@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { useFormState, useFormStatus } from 'react-dom';
-import { processEstimate, type ProcessEstimateOutput } from '@/ai/flows/process-estimate'; // Updated import path
+import { processEstimate, type ProcessEstimateOutput, type EstimateItem } from '@/lib/ai/flow'; // Correct import path and types
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,6 +31,7 @@ function SubmitButton() {
 }
 
 export default function HomePage() {
+  // Initialize state correctly matching ProcessEstimateOutputSchema
   const initialState: ProcessEstimateOutput = { items: [], error: null };
   const [state, formAction] = useFormState(processEstimate, initialState);
 
@@ -49,13 +50,14 @@ export default function HomePage() {
               <Input
                 id="image-upload"
                 type="file"
-                name="image"
+                name="image" // Ensure the name matches what the server action expects
                 accept="image/*"
                 required
                 className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
               />
             </div>
 
+            {/* Display error from the server action state */}
             {state.error && (
               <Alert variant="destructive">
                 <AlertTriangle className="h-4 w-4" />
@@ -69,23 +71,28 @@ export default function HomePage() {
           </CardFooter>
         </form>
 
+        {/* Display extracted items from the server action state */}
         {state.items.length > 0 && (
           <div className="mt-6 border-t pt-4 px-6 pb-6">
              <h3 className="text-lg font-semibold mb-2 flex items-center"><List className="mr-2 h-5 w-5 text-primary"/> Extracted Items</h3>
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Type</TableHead>
                     <TableHead>Description</TableHead>
-                    <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Price</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    <TableHead className="text-right">Unit Cost</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {state.items.map((item) => (
+                  {state.items.map((item: EstimateItem) => ( // Ensure item type is EstimateItem
                     <TableRow key={item.id}>
+                      <TableCell className="capitalize text-xs">{item.type.toLowerCase()}</TableCell>
                       <TableCell>{item.description}</TableCell>
                       <TableCell className="text-right">{item.quantity ?? '-'}</TableCell>
-                      <TableCell className="text-right">{item.price ? `$${item.price.toFixed(2)}` : '-'}</TableCell>
+                      <TableCell className="text-right">{item.unitCost ? `$${item.unitCost.toFixed(2)}` : '-'}</TableCell>
+                      <TableCell className="text-right">{item.total ? `$${item.total.toFixed(2)}` : '-'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

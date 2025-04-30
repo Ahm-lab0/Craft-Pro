@@ -5,8 +5,10 @@ export const ai = genkit({
   promptDir: './prompts',
   plugins: [
     googleAI({
-      apiKey: process.env.GOOGLE_GENAI_API_KEY,
+      // Use the GOOGLE_AI_KEY variable name as specified in lib/ai/flow.ts
+      apiKey: process.env.GOOGLE_AI_KEY,
     }),
   ],
-  model: 'googleai/gemini-2.0-flash',
+  // Explicitly set the default model if desired, otherwise uses Google AI default
+  // model: 'googleai/gemini-2.0-flash',
 });
