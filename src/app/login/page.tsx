@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from 'react';
+import Link from 'next/link'; // Import Link
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
@@ -35,10 +36,8 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error("Login error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
-      if (err.code === 'auth/invalid-credential') {
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
           errorMessage = "Invalid email or password.";
-      } else if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-          errorMessage = "Invalid email or password."; // Keep generic for security
       } else if (err.code === 'auth/too-many-requests') {
           errorMessage = "Too many login attempts. Please try again later.";
       }
@@ -92,8 +91,9 @@ export default function LoginPage() {
             </Button>
           </form>
         </CardContent>
-         <CardFooter className="text-center text-sm text-muted-foreground">
-          {/* Add links for password reset or sign up if needed */}
+         <CardFooter className="flex flex-col items-center space-y-2 text-sm text-muted-foreground">
+            <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Sign up</Link></p>
+          {/* Add links for password reset if needed */}
           {/* <p>Forgot password? <a href="#" className="text-primary hover:underline">Reset here</a></p> */}
         </CardFooter>
       </Card>
