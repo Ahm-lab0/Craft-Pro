@@ -1,21 +1,25 @@
+
 'use server';
 /**
  * @fileOverview Defines a Genkit scheduler to run the auto follow-up reminder flow daily.
  */
 
 import { defineSchedule } from '@genkit-ai/scheduler'; // Import scheduler definition
-import { runAutoFollowUpReminder } from '@/ai/flows/autoFollowUpReminderFlow'; // Import the *exported wrapper function*
+// Assuming the flow is correctly exported from its file
+import { runAutoFollowUpReminder } from '@/ai/flows/autoFollowUpReminderFlow'; // Use the wrapper function
 
-// Define the scheduler
 export const reminderScheduler = defineSchedule({
   name: 'reminderScheduler',
-  schedule: 'every day 08:00', // Runs daily at 8 AM (adjust time zone as needed in deployment)
+  schedule: 'every day 08:00', // runs daily at 8AM (adjust time zone in deployment)
   handler: async () => {
     console.log('[Scheduler: Reminder] Triggering auto follow-up reminder flow...');
-    // Call the exported async function for the flow
-    // Pass an empty object as input since the flow doesn't require specific input currently
+    // Invoke the flow using the wrapper function, passing necessary input if required
+    // The current flow definition takes an empty object.
     const result = await runAutoFollowUpReminder({});
     console.log('[Scheduler: Reminder] Reminder flow finished.', result);
+    // Note: Genkit flow invocation syntax might vary based on version.
+    // The snippet uses `.invoke()`, but the project setup uses `runFlow` or direct function calls.
+    // Sticking with the existing pattern of calling the exported wrapper function.
   },
 });
 
