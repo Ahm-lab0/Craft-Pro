@@ -1,9 +1,9 @@
-
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
+import { useRouter } from 'next/navigation'; // Import useRouter for redirection
 // Import the renamed server action for image processing
 import { processEstimateImage } from '@/ai/flows/process-estimate-image';
 // Import shared types
@@ -20,7 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DashboardLayout } from '@/components/dashboard/dashboard-layout';
 import { useToast } from "@/hooks/use-toast";
-// Import useAuthContext to get the current user
+// Import useAuthContext to get the current user and verification status
 import { useAuthContext } from '@/contexts/auth-context';
 
 // Submit button for image upload form
@@ -43,7 +43,10 @@ function ImageSubmitButton() {
 
 export default function HomePage() {
   const { toast } = useToast();
-  const { user } = useAuthContext(); // Get the authenticated user
+  // Use useAuthContext to check user status for redirection
+  const { user, loading: loadingAuth, emailVerified } = useAuthContext();
+  const router = useRouter(); // Initialize router for redirection
+
   // Use the imported ProcessEstimateOutput type
   const imageInitialState: ProcessEstimateOutput = { items: [], error: null };
   // Use the imported server action processEstimateImage
@@ -52,6 +55,19 @@ export default function HomePage() {
   const [processingVoice, setProcessingVoice] = useState(false);
   const [processingError, setProcessingError] = useState<string | null>(null);
   const [activeInputMethod, setActiveInputMethod] = useState<'image' | 'voice'>('image');
+
+  // --- Redirect Logic ---
+  useEffect(() => {
+    // Only redirect if auth is not loading, user exists, and email is verified
+    if (!loadingAuth && user && emailVerified) {
+      console.log("User authenticated and verified, redirecting from '/' to '/estimates'.");
+      router.push('/estimates');
+    }
+    // No else needed, if not authenticated/verified, DashboardLayout will handle redirection eventually,
+    // or the estimate creation UI will be shown.
+  }, [user, loadingAuth, emailVerified, router]);
+  // --- End Redirect Logic ---
+
 
   // Function to handle the result from the voice-to-text API
   const handleVoiceProcessingResult = async (audioBlob: Blob | null) => {
@@ -120,6 +136,21 @@ export default function HomePage() {
   // Voice loading is handled by the processingVoice state
   const isVoiceLoading = activeInputMethod === 'voice' && processingVoice;
 
+  // While loading authentication or redirecting, show a minimal loading state
+  if (loadingAuth || (user && emailVerified)) {
+    return (
+       <DashboardLayout>
+            <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <p className="ml-3 text-muted-foreground">Loading dashboard...</p>
+            </div>
+       </DashboardLayout>
+    );
+  }
+
+
+  // If not authenticated/verified yet (and not loading), show the estimate creation UI
+  // The DashboardLayout wrapper will handle redirection if needed based on its own logic
   return (
     <DashboardLayout>
       <h1 className="text-3xl font-bold mb-6 text-primary">Create Estimate</h1>
