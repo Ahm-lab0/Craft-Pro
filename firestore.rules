@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User-specific estimates
+    match /users/{userId}/estimates/{estimateId} {
+      // Allow logged-in user to read/write their own estimates
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // User-specific reports
+    match /users/{userId}/reports/{reportId} {
+      // Allow logged-in user to read their own reports
+      allow read: if request.auth != null && request.auth.uid == userId;
+      // Typically reports are generated server-side (e.g., via flow/function),
+      // so write access might be restricted to server/admin roles.
+      // For now, allow user write for simplicity, but review this in production.
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+     // User-specific settings (e.g., voice logging preference)
+    match /users/{userId}/settings/{settingDoc=**} { // Allow access to settings document(s)
+      // Allow logged-in user to read/write their own settings
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // User-specific voice logs (write often handled by server/flow)
+     match /users/{userId}/voiceLogs/{logId} {
+        // Allow user to read their own logs (if needed for history?)
+        allow read: if request.auth != null && request.auth.uid == userId;
+        // Restrict write access - typically server/flows should write logs
+        allow write: if false; // Or restrict to specific server logic if needed
+    }
+
+     // Global voice logs collection (if used - needs careful rules)
+     match /voiceLogs/{logId} {
+        // Restrict read access heavily
+        allow read: if false; // Or check for admin role: request.auth.token.admin == true;
+        // Restrict write access - flows/server should write here
+        allow write: if false;
+     }
+
+
+    // Default deny all other paths for safety
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

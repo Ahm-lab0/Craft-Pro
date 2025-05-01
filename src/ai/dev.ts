@@ -1,9 +1,13 @@
 
 import '@/ai/flows/generate-client-acceptance-page.ts';
-import '@/ai/flows/process-voice-estimate.ts'; // Import the new voice flow
-import '@/ai/flows/extract-items-from-text.ts'; // Import the new text extraction flow
-// The new flow is in src/lib/ai/flow.ts and doesn't need explicit registration here for the dev server
-// if it's directly exported and used by server actions.
-// import '@/ai/flows/process-estimate.ts'; // Keep image processing flow if still used
+import '@/ai/flows/process-voice-estimate.ts'; // Voice processing flow
+import '@/ai/flows/extract-items-from-text.ts'; // Text extraction flow
+import '@/ai/flows/process-estimate-image.ts'; // Image processing flow
+import '@/ai/flows/autoFollowUpReminderFlow.ts'; // Import the new reminder flow
+import '@/ai/flows/generateMonthlyReportFlow.ts'; // Import the new report flow
 
+// Other flows used by server actions don't need explicit registration here
+// if they are directly exported and imported by the action files.
+
+console.log("Genkit Dev Server: Loaded flows - client acceptance, voice, text, image, reminder, report.");
 
