@@ -101,6 +101,15 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // --- Handle Unauthenticated User with useEffect ---
+  React.useEffect(() => {
+    // Only run the effect if loading is complete and there is no user
+    if (!loading && !user) {
+      console.log("User not authenticated, redirecting to login...");
+      router.push('/login');
+    }
+  }, [loading, user, router]); // Depend on loading, user, and router
+
   // --- Handle Loading State ---
   if (loading) {
     return (
@@ -137,11 +146,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // --- Handle Unauthenticated User ---
+  // --- Handle Unauthenticated User (Render minimal content or null while redirecting) ---
+  // If loading is done and there's still no user, the effect above will trigger redirection.
+  // Return null or a minimal loader here to avoid rendering protected content briefly.
   if (!user) {
-     if (typeof window !== 'undefined') {
-        router.push('/login');
-     }
      return (
         <div className="flex items-center justify-center min-h-screen bg-secondary">
             <Card className="w-full max-w-md text-center">
@@ -156,8 +164,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                  </CardContent>
             </Card>
         </div>
-     );
+     ); // Return null to prevent rendering content before redirection
   }
+
 
   // --- Handle Unverified Email ---
   if (!emailVerified) {
