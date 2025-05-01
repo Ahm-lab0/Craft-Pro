@@ -3,36 +3,13 @@
  * @fileOverview Defines the Genkit flow for processing handwritten estimate images.
  *
  * - processEstimateImage - The main server action function to handle image-based estimate processing with useActionState.
- * - EstimateItemSchema - Zod schema for a validated estimate line item.
- * - EstimateItem - Type for a validated estimate line item.
- * - ProcessEstimateImageOutput - Type for the output of the server action.
  */
 
 import { z } from 'zod';
 import { ai } from '@/ai/ai-instance'; // Use the central AI instance
 import { convertImageToDataUri } from '@/lib/utils'; // Import utility
-
-// Define the schema for a single estimate line item (Export for reuse)
-export const EstimateItemSchema = z.object({
-  id: z.string().describe("A unique identifier for the line item."),
-  type: z.enum(['MATERIAL', 'LABOR', 'COST', 'UNKNOWN']).describe("The type of the line item (Material, Labor, Other Cost, or Unknown)."), // Added UNKNOWN
-  description: z.string().describe("The description of the item or service."),
-  quantity: z.number().optional().nullable().describe("The quantity of the item (if specified)."), // Allow null
-  unitCost: z.number().optional().nullable().describe("The cost per unit of the item (if specified)."), // Allow null
-  total: z.number().optional().nullable().describe("The total cost for this line item (if specified or calculable).") // Allow null
-});
-export type EstimateItem = z.infer<typeof EstimateItemSchema>;
-
-
-// Define the input schema for the useFormState server action
-const ProcessEstimateImageInputSchema = z.instanceof(FormData);
-
-// Define the output schema for the useFormState server action (Export for reuse)
-export const ProcessEstimateOutputSchema = z.object({
-    items: z.array(EstimateItemSchema).describe('The validated line items extracted from the estimate.'),
-    error: z.string().nullable().describe('Any error message encountered during processing.'),
-});
-export type ProcessEstimateOutput = z.infer<typeof ProcessEstimateOutputSchema>;
+// Import shared types from the dedicated types file
+import { EstimateItemSchema, ProcessEstimateOutputSchema, type EstimateItem, type ProcessEstimateOutput } from '@/types/estimate-types';
 
 
 // --- Placeholder Functions (Specific to Image Processing) ---
@@ -105,6 +82,7 @@ async function validateEstimateItemsFromImage(processedData: unknown): Promise<E
 
             const rawItemData = { type, description, quantity, unitCost, total };
 
+             // Use the imported schema for validation
              const validationResult = await EstimateItemSchema.omit({ id: true }).safeParseAsync(rawItemData);
 
              if (validationResult.success) {
@@ -140,14 +118,15 @@ const FlowInputSchema = z.object({
         ),
 });
 
+// Define the flow internally, do not export it directly
 const processEstimateImageFlow = ai.defineFlow<
     typeof FlowInputSchema,
-    typeof ProcessEstimateOutputSchema
+    typeof ProcessEstimateOutputSchema // Use imported schema
 >(
     {
         name: 'processEstimateImageFlow', // Renamed flow
         inputSchema: FlowInputSchema,
-        outputSchema: ProcessEstimateOutputSchema,
+        outputSchema: ProcessEstimateOutputSchema, // Use imported schema
     },
     async (input) => {
         try {
@@ -170,11 +149,12 @@ const processEstimateImageFlow = ai.defineFlow<
 
 /**
  * Exported async function compatible with 'use server' and useFormState for image uploads.
+ * This is the ONLY export from this file.
  */
 export async function processEstimateImage(
-    prevState: ProcessEstimateOutput,
+    prevState: ProcessEstimateOutput, // Use imported type
     formData: FormData
-): Promise<ProcessEstimateOutput> {
+): Promise<ProcessEstimateOutput> { // Use imported type
     const imageFile = formData.get('image') as File | null;
 
     if (!imageFile || imageFile.size === 0) {
@@ -187,7 +167,8 @@ export async function processEstimateImage(
     try {
         console.log(`[Image Flow] Processing image: ${imageFile.name}, Size: ${imageFile.size}, Type: ${imageFile.type}`);
         const imageDataUri = await convertImageToDataUri(imageFile);
-        const result = await processEstimateImageFlow({ imageDataUri }); // Call the image flow
+        // Call the internal flow
+        const result = await processEstimateImageFlow({ imageDataUri });
         console.log("[Image Flow] Genkit flow result:", result);
         return result;
     } catch (error: any) {

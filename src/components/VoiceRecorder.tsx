@@ -3,10 +3,11 @@
 import { useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button'; // Import ShadCN Button
 import { Mic, MicOff, Loader2, AlertCircle } from 'lucide-react'; // Import icons
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 
-export default function VoiceRecorder({ onTranscribe }: { onTranscribe: (text: string) => void }) {
+export default function VoiceRecorder({ onRecordingComplete }: { onRecordingComplete: (audioBlob: Blob | null) => void }) {
   const [isRecording, setIsRecording] = useState(false);
-  const [isLoading, setIsLoading] = useState(false); // Loading state for transcription API call
+  const [isLoading, setIsLoading] = useState(false); // Keep loading for stopping indication
   const [error, setError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -40,7 +41,6 @@ export default function VoiceRecorder({ onTranscribe }: { onTranscribe: (text: s
          recorder = new MediaRecorder(streamRef.current, options);
        } catch (e) {
          console.warn("WebM mimeType not supported, trying default");
-         // Fallback to default mimeType if webm is not supported
          recorder = new MediaRecorder(streamRef.current);
        }
 
@@ -53,58 +53,29 @@ export default function VoiceRecorder({ onTranscribe }: { onTranscribe: (text: s
       };
 
       mediaRecorderRef.current.onstop = async () => {
-        console.log("Recording stopped. Processing chunks...");
+        setIsLoading(true); // Show loading while blob is created/passed
+        console.log("Recording stopped. Creating Blob...");
         if (audioChunksRef.current.length === 0) {
              console.warn("No audio chunks recorded.");
              setError("No audio was recorded. Please try again.");
              setIsLoading(false);
              stopMediaTracks(); // Clean up stream
+             onRecordingComplete(null); // Notify parent that no blob is available
              return;
         }
 
-        setIsLoading(true); // Indicate processing started
-        // Use the actual mimeType if available, fallback to webm
         const mimeType = mediaRecorderRef.current?.mimeType || 'audio/webm';
         const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
-        const formData = new FormData();
-        // Use a filename that includes the extension derived from mimeType if possible
-        const filename = `recording.${mimeType.split('/')[1] || 'webm'}`;
-        formData.append('audio', audioBlob, filename);
         audioChunksRef.current = []; // Clear chunks after creating blob
 
-        try {
-          console.log(`Sending audio blob (${filename}, size: ${audioBlob.size}) to /api/voice-to-text...`);
-          const res = await fetch('/api/voice-to-text', {
-            method: 'POST',
-            body: formData,
-          });
+        console.log(`Audio Blob created (${mimeType}, size: ${audioBlob.size}). Passing to parent.`);
+        onRecordingComplete(audioBlob); // Pass the blob to the parent component
 
-          if (!res.ok) {
-              const errorBody = await res.text(); // Get error details from response
-              console.error('API Error Response:', errorBody);
-              throw new Error(`Transcription service failed: ${res.statusText} - ${errorBody}`);
-          }
-
-          const data = await res.json();
-           if (data.error) {
-              console.error('API returned error:', data.error);
-              throw new Error(data.error.details || data.error);
-           }
-
-          console.log("Transcription successful:", data.text);
-          onTranscribe(data.text || ''); // Pass transcribed text
-
-        } catch (apiError: any) {
-          console.error('Transcription API Error:', apiError);
-          setError(`Transcription failed: ${apiError.message}`);
-          onTranscribe(''); // Clear transcription on error
-        } finally {
-          setIsLoading(false); // Stop loading indicator
-          stopMediaTracks(); // Clean up stream tracks
-        }
+        // Reset state after passing blob
+        setIsLoading(false);
+        stopMediaTracks(); // Clean up stream tracks
       };
 
-      // Start recording
       mediaRecorderRef.current.start();
       setIsRecording(true);
       console.log("Recording started...");
@@ -120,6 +91,7 @@ export default function VoiceRecorder({ onTranscribe }: { onTranscribe: (text: s
       setError(errorMessage);
       setIsRecording(false);
       stopMediaTracks(); // Clean up if stream was partially obtained
+      onRecordingComplete(null); // Notify parent of failure
     }
   };
 
@@ -127,9 +99,10 @@ export default function VoiceRecorder({ onTranscribe }: { onTranscribe: (text: s
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       mediaRecorderRef.current.stop(); // This triggers the onstop event handler
       console.log("Stop recording requested.");
-      // Stream tracks are stopped in the 'onstop' handler
     }
-    setIsRecording(false);
+    // Don't set isRecording=false here, let onstop handle it
+    setIsLoading(true); // Show loading while stopping and processing
+    setIsRecording(false); // Update UI immediately
   };
 
   // Cleanup effect on component unmount
@@ -147,21 +120,21 @@ export default function VoiceRecorder({ onTranscribe }: { onTranscribe: (text: s
     <div className="space-y-3 flex flex-col items-start">
        <Button
           onClick={isRecording ? stopRecording : startRecording}
-          disabled={isLoading}
-          variant={isRecording ? "destructive" : "default"} // Use destructive variant when recording
+          disabled={isLoading} // Disable button while processing stop/start
+          variant={isRecording ? "destructive" : "default"}
           className={`flex items-center gap-2 w-full justify-center ${isRecording ? '' : 'bg-accent hover:bg-accent/90 text-accent-foreground'} disabled:opacity-70`}
           size="lg"
         >
-          {isLoading ? (
-             <>
-               <Loader2 className="h-5 w-5 animate-spin" />
-                Processing Audio...
-             </>
-          ) : isRecording ? (
+          {isRecording ? (
             <>
               <MicOff className="h-5 w-5" /> Stop Recording
             </>
-          ) : (
+          ) : isLoading ? (
+             <>
+               <Loader2 className="h-5 w-5 animate-spin" />
+                Processing... {/* Indicate stop processing */}
+             </>
+           ) : (
             <>
               <Mic className="h-5 w-5" /> Start Voice Input
             </>

@@ -1,7 +1,9 @@
+
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import type { Quote } from '@/types/quote'; // Assuming Quote type includes items
-import type { EstimateItem } from '@/lib/ai/flow'; // Assuming this type exists for items
+// Import the shared EstimateItem type
+import type { EstimateItem } from '@/types/estimate-types';
 
 /**
  * Generates an Excel (.xlsx) file for a given estimate with formulas.
@@ -11,12 +13,12 @@ import type { EstimateItem } from '@/lib/ai/flow'; // Assuming this type exists 
 export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }): Promise<void> {
   if (!estimate) {
     console.error("Cannot generate Excel: Estimate data is missing.");
-    alert("Error: Estimate data is missing."); // Provide user feedback
+    alert("Error: Estimate data is missing.");
     return;
   }
   if (!estimate.items || estimate.items.length === 0) {
      console.error("Cannot generate Excel: Estimate has no items.");
-     alert("Error: Estimate has no items to include in the Excel file."); // Provide user feedback
+     alert("Error: Estimate has no items to include in the Excel file.");
      return;
   }
 
@@ -30,7 +32,7 @@ export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }
   try {
     // --- Header Row ---
     sheet.addRow([`Estimate for: ${estimate.clientName || 'N/A'}`]);
-    sheet.mergeCells('A1:E1'); // Merge cells for the main title
+    sheet.mergeCells('A1:E1');
     sheet.getCell('A1').font = { size: 16, bold: true };
     sheet.getCell('A1').alignment = { vertical: 'middle', horizontal: 'center' };
     sheet.addRow([`Estimate ID: ${estimate.id}`]);
@@ -45,13 +47,13 @@ export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }
     sheet.columns = [
       { header: 'Type', key: 'type', width: 15 },
       { header: 'Description', key: 'description', width: 40 },
-      { header: 'Quantity', key: 'quantity', width: 10, style: { numFmt: '#,##0', alignment: { horizontal: 'right' } } },
+      { header: 'Quantity', key: 'quantity', width: 10, style: { numFmt: '#,##0.00', alignment: { horizontal: 'right' } } }, // Use ##0.00 for quantities too if needed
       { header: 'Unit Cost', key: 'unitCost', width: 15, style: { numFmt: '$#,##0.00', alignment: { horizontal: 'right' } } },
       { header: 'Total', key: 'total', width: 15, style: { numFmt: '$#,##0.00', alignment: { horizontal: 'right' } } },
     ];
 
     // Style header row
-    const headerRow = sheet.getRow(5); // Assuming headers are on row 5 after titles/spacing
+    const headerRow = sheet.getRow(5);
     headerRow.font = { bold: true };
     headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
     headerRow.fill = {
@@ -62,45 +64,63 @@ export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }
     headerRow.font = { color: { argb: 'FFFFFFFF' }, bold: true }; // White text
 
     // --- Add Estimate Items ---
-    let rowIndex = 6; // Start adding data below the header row
-    estimate.items.forEach(item => {
-      const itemTotal = item.total ?? (item.quantity != null && item.unitCost != null ? item.quantity * item.unitCost : null);
+    let dataRowIndex = 6; // Start adding data below the header row
+    estimate.items.forEach((item: EstimateItem) => { // Use EstimateItem type
+      // Calculate total robustly, handling nulls
+      const quantity = item.quantity ?? 0;
+      const unitCost = item.unitCost ?? 0;
+      const calculatedTotal = quantity * unitCost;
+      // Use provided total if it exists and is valid, otherwise use calculated or null
+      const displayTotal = (item.total !== null && item.total !== undefined) ? item.total : (calculatedTotal > 0 ? calculatedTotal : undefined);
+
       sheet.addRow({
         type: item.type || 'N/A',
         description: item.description || 'N/A',
-        quantity: item.quantity ?? undefined, // Use undefined for empty cells if quantity is null/0
-        unitCost: item.unitCost ?? undefined,
-        total: itemTotal ?? undefined,
+        quantity: item.quantity ?? undefined, // Keep quantity null/undefined if it truly is
+        unitCost: item.unitCost ?? undefined, // Keep unitCost null/undefined if it truly is
+        // Add the total value. If it's null/undefined, Excel will treat it as 0 in SUM.
+        total: displayTotal,
       });
-      rowIndex++;
+      dataRowIndex++;
     });
 
     // --- Add Grand Total Row with Formula ---
-    const totalFormulaRowIndex = rowIndex;
+    const formulaStartRow = 6; // The first data row
+    const formulaEndRow = dataRowIndex - 1; // The last data row
     sheet.addRow([]); // Blank row before total
     const grandTotalRow = sheet.addRow({
       description: 'Grand Total:', // Label in the Description column
-      total: { formula: `SUM(E6:E${rowIndex - 1})` }, // Formula in the Total column
+      // Formula column should be E (5th column)
+      total: { formula: `SUM(E${formulaStartRow}:E${formulaEndRow})` },
     });
 
     // Style Grand Total row
     grandTotalRow.font = { bold: true, size: 12 };
-    grandTotalRow.getCell('D').alignment = { horizontal: 'right' }; // Align label right if preferred
+    // Align the 'Grand Total:' label to the right in the second-to-last column (D)
+    grandTotalRow.getCell('D').value = 'Grand Total:'; // Explicitly set label in column D
+    grandTotalRow.getCell('D').alignment = { horizontal: 'right' };
+    grandTotalRow.getCell('D').font = { bold: true, size: 12 };
     grandTotalRow.getCell('E').alignment = { horizontal: 'right' };
     grandTotalRow.getCell('E').numFmt = '$#,##0.00';
 
     // Add borders to the table area
-    for (let i = 5; i <= totalFormulaRowIndex; i++) { // From header row to total row
+    for (let i = 5; i < dataRowIndex; i++) { // From header row to the row *before* the blank/total row
         const row = sheet.getRow(i);
-        row.eachCell({ includeEmpty: true }, (cell) => {
-            cell.border = {
-                top: { style: 'thin' },
-                left: { style: 'thin' },
-                bottom: { style: 'thin' },
-                right: { style: 'thin' }
-            };
+        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+            if (colNumber >= 1 && colNumber <= 5) { // Apply borders only to columns A-E
+                cell.border = {
+                    top: { style: 'thin' },
+                    left: { style: 'thin' },
+                    bottom: { style: 'thin' },
+                    right: { style: 'thin' }
+                };
+            }
         });
     }
+     // Style the Grand Total row border specifically
+    grandTotalRow.getCell('D').border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' } };
+    grandTotalRow.getCell('E').border = { top: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+
 
     // --- Generate and Save File ---
     const buffer = await workbook.xlsx.writeBuffer();
@@ -108,6 +128,6 @@ export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }
 
   } catch (error) {
       console.error("Error generating Excel file:", error);
-      alert("An error occurred while generating the Excel file. Please check the console for details."); // User feedback
+      alert("An error occurred while generating the Excel file. Please check the console for details.");
   }
 }

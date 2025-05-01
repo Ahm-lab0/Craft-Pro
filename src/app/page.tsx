@@ -4,9 +4,13 @@
 import React, { useState } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { processEstimateImage, type ProcessEstimateOutput, type EstimateItem } from '@/ai/flows/process-estimate-image'; // Import image processing
-import { extractItemsFromTextFlow, type ExtractItemsInput } from '@/ai/flows/extract-items-from-text'; // Import text extraction flow
-import VoiceRecorder from '@/components/VoiceRecorder'; // Import VoiceRecorder
+// Import the renamed server action for image processing
+import { processEstimateImage } from '@/ai/flows/process-estimate-image';
+// Import shared types
+import type { ProcessEstimateOutput, EstimateItem } from '@/types/estimate-types';
+// Import voice recorder component
+import VoiceRecorder from '@/components/VoiceRecorder';
+// Import UI components
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,7 +20,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DashboardLayout } from '@/components/dashboard/dashboard-layout';
 import { useToast } from "@/hooks/use-toast";
-import { runFlow } from '@genkit-ai/next/client'; // Corrected import path for Next.js client
 
 // Submit button for image upload form
 function ImageSubmitButton() {
@@ -38,52 +41,70 @@ function ImageSubmitButton() {
 
 export default function HomePage() {
   const { toast } = useToast();
+  // Use the imported ProcessEstimateOutput type
   const imageInitialState: ProcessEstimateOutput = { items: [], error: null };
+  // Use the imported server action processEstimateImage
   const [imageState, imageFormAction] = useActionState(processEstimateImage, imageInitialState);
-  const [extractedItems, setExtractedItems] = useState<EstimateItem[]>([]);
-  const [processingText, setProcessingText] = useState(false);
+  const [voiceItems, setVoiceItems] = useState<EstimateItem[]>([]); // State specifically for voice items
+  const [processingVoice, setProcessingVoice] = useState(false);
   const [processingError, setProcessingError] = useState<string | null>(null);
-  const [activeInputMethod, setActiveInputMethod] = useState<'image' | 'voice'>('image'); // 'image' or 'voice'
+  const [activeInputMethod, setActiveInputMethod] = useState<'image' | 'voice'>('image');
 
-  // Function to handle transcription result from VoiceRecorder
-  const handleTranscription = async (text: string) => {
-    if (!text.trim()) {
-        toast({ title: "Transcription Empty", description: "No text was transcribed from the audio.", variant: "destructive" });
-        return;
+  // Function to handle the result from the voice-to-text API
+  const handleVoiceProcessingResult = async (audioBlob: Blob | null) => {
+    if (!audioBlob) {
+      toast({ title: "Recording Error", description: "No audio data received.", variant: "destructive" });
+      return;
     }
-    console.log("Transcription received:", text);
-    setProcessingText(true);
-    setProcessingError(null); // Clear previous errors
-    setExtractedItems([]); // Clear previous items
+    console.log("Voice processing initiated with audio blob:", audioBlob);
+    setProcessingVoice(true);
+    setProcessingError(null);
+    setVoiceItems([]); // Clear previous voice items
 
-    const input: ExtractItemsInput = { transcribedText: text };
+    const formData = new FormData();
+    formData.append('audio', audioBlob, `recording.${audioBlob.type.split('/')[1] || 'webm'}`);
 
     try {
-      // Call the Genkit flow using runFlow on the client-side
-      const result = await runFlow<typeof ExtractItemsInput, ProcessEstimateOutput>(
-        'extractItemsFromTextFlow', // Name defined in ai.defineFlow
-        input
-      );
+      // Call the API route
+      const res = await fetch('/api/voice-to-text', {
+        method: 'POST',
+        body: formData,
+      });
 
-      if (result.error) {
-        throw new Error(result.error);
+      const data = await res.json();
+
+      if (!res.ok) {
+          console.error('API Error Response:', data.error || data);
+          throw new Error(data.error?.message || `Voice processing failed with status ${res.status}`);
       }
 
-      setExtractedItems(result.items);
-      toast({ title: "Extraction Successful", description: `Extracted ${result.items.length} items from voice input.` });
+      if (data.error) {
+         throw new Error(data.error.message || "Unknown error from voice processing API.");
+      }
+
+      if (!Array.isArray(data.items)) {
+          console.error("Invalid API response format. Expected 'items' array:", data);
+          throw new Error("Received invalid data structure from voice processing service.");
+      }
+
+      // Use the imported EstimateItem type
+      setVoiceItems(data.items as EstimateItem[]);
+      toast({ title: "Voice Processing Successful", description: `Extracted ${data.items.length} items from voice input.` });
 
     } catch (error: any) {
-      console.error("Error calling text extraction flow:", error);
-      setProcessingError(error.message || "Failed to extract items from transcribed text.");
-      toast({ title: "Extraction Failed", description: error.message || "An error occurred.", variant: "destructive" });
+      console.error("Error calling voice processing API:", error);
+      setProcessingError(error.message || "Failed to process voice input.");
+      toast({ title: "Voice Processing Failed", description: error.message || "An error occurred.", variant: "destructive" });
     } finally {
-      setProcessingText(false);
+      setProcessingVoice(false);
     }
   };
 
   // Determine which state to use for displaying items/errors
-  const displayState = activeInputMethod === 'image' ? imageState : { items: extractedItems, error: processingError };
-  const isLoading = activeInputMethod === 'voice' && processingText;
+  const displayState = activeInputMethod === 'image' ? imageState : { items: voiceItems, error: processingError };
+  // Image loading is handled by useFormStatus within ImageSubmitButton
+  // Voice loading is handled by the processingVoice state
+  const isVoiceLoading = activeInputMethod === 'voice' && processingVoice;
 
   return (
     <DashboardLayout>
@@ -114,6 +135,7 @@ export default function HomePage() {
             <CardTitle>Process Handwritten Estimate Image</CardTitle>
             <CardDescription>Upload an image of a handwritten estimate to extract line items using AI.</CardDescription>
           </CardHeader>
+          {/* The form now calls imageFormAction which points to processEstimateImage */}
           <form action={imageFormAction}>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -121,7 +143,7 @@ export default function HomePage() {
                 <Input
                   id="image-upload"
                   type="file"
-                  name="image"
+                  name="image" // Name matches the key expected by processEstimateImage
                   accept="image/*"
                   required
                   className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
@@ -140,14 +162,14 @@ export default function HomePage() {
          <Card className="w-full max-w-2xl mx-auto shadow-lg">
           <CardHeader>
             <CardTitle>Process Voice Estimate</CardTitle>
-            <CardDescription>Record your estimate items verbally. The system will transcribe and extract them.</CardDescription>
+            <CardDescription>Record your estimate items verbally. The system will process the audio and extract items.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-             <VoiceRecorder onTranscribe={handleTranscription} />
-              {isLoading && (
+             <VoiceRecorder onRecordingComplete={handleVoiceProcessingResult} />
+              {isVoiceLoading && ( // Use dedicated voice loading state
                  <div className="flex items-center justify-center pt-4">
                     <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
-                    <p className="text-muted-foreground">Processing transcription...</p>
+                    <p className="text-muted-foreground">Processing voice input...</p>
                  </div>
               )}
           </CardContent>
@@ -183,6 +205,7 @@ export default function HomePage() {
                         </TableRow>
                         </TableHeader>
                         <TableBody>
+                        {/* Use the imported EstimateItem type */}
                         {displayState.items.map((item: EstimateItem) => (
                             <TableRow key={item.id}>
                             <TableCell className="capitalize text-xs font-medium">{item.type?.toLowerCase() ?? 'N/A'}</TableCell>
