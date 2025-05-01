@@ -5,9 +5,36 @@ import { runFlow } from '@genkit-ai/flow/server';
 // Import the actual flow and its input/output schemas/types from the correct location
 import { processVoiceEstimateFlow } from '@/ai/flows/process-voice-estimate';
 import { VoiceEstimateInputSchema, VoiceEstimateOutputSchema, type VoiceEstimateInput, type VoiceEstimateOutput } from '@/types/voice-types';
+// Import Firebase Admin SDK to verify user token
+import { getFirebaseAdminApp } from '@/lib/firebase/server';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
 export async function POST(req: NextRequest) {
   try {
+    // --- Authentication Check ---
+    const authorization = req.headers.get('Authorization');
+    if (!authorization || !authorization.startsWith('Bearer ')) {
+      return new NextResponse(
+        JSON.stringify({ error: { message: 'Unauthorized: Missing or invalid Authorization header.' } }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    const token = authorization.split('Bearer ')[1];
+    let userId: string;
+    try {
+       const adminApp = getFirebaseAdminApp();
+       const decodedToken = await getAdminAuth(adminApp).verifyIdToken(token);
+       userId = decodedToken.uid;
+       console.log(`Voice-to-text API: Authenticated user ${userId}`);
+    } catch (authError: any) {
+       console.error("Voice-to-text API: Authentication error:", authError);
+       return new NextResponse(
+         JSON.stringify({ error: { message: `Authentication failed: ${authError.message}` } }),
+         { status: 401, headers: { 'Content-Type': 'application/json' } }
+       );
+    }
+    // --- End Authentication Check ---
+
     // Check if the flow function actually exists
     if (typeof processVoiceEstimateFlow !== 'function') {
         console.error("Voice-to-text API Error: processVoiceEstimateFlow is not available.");
@@ -40,10 +67,11 @@ export async function POST(req: NextRequest) {
 
     const buffer = Buffer.from(await audio.arrayBuffer());
 
-    // Prepare input for the Genkit flow using the imported type
+    // Prepare input for the Genkit flow including the authenticated userId
     const flowInput: VoiceEstimateInput = {
       audioBuffer: buffer,
       mimeType: mimeType,
+      userId: userId, // Pass the authenticated user ID
     };
 
     // Validate input using the imported schema

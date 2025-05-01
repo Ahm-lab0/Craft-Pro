@@ -20,6 +20,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DashboardLayout } from '@/components/dashboard/dashboard-layout';
 import { useToast } from "@/hooks/use-toast";
+// Import useAuthContext to get the current user
+import { useAuthContext } from '@/contexts/auth-context';
 
 // Submit button for image upload form
 function ImageSubmitButton() {
@@ -41,6 +43,7 @@ function ImageSubmitButton() {
 
 export default function HomePage() {
   const { toast } = useToast();
+  const { user } = useAuthContext(); // Get the authenticated user
   // Use the imported ProcessEstimateOutput type
   const imageInitialState: ProcessEstimateOutput = { items: [], error: null };
   // Use the imported server action processEstimateImage
@@ -56,6 +59,10 @@ export default function HomePage() {
       toast({ title: "Recording Error", description: "No audio data received.", variant: "destructive" });
       return;
     }
+    if (!user) {
+      toast({ title: "Authentication Error", description: "You must be logged in to process voice input.", variant: "destructive" });
+      return;
+    }
     console.log("Voice processing initiated with audio blob:", audioBlob);
     setProcessingVoice(true);
     setProcessingError(null);
@@ -65,38 +72,45 @@ export default function HomePage() {
     formData.append('audio', audioBlob, `recording.${audioBlob.type.split('/')[1] || 'webm'}`);
 
     try {
-      // Call the API route
-      const res = await fetch('/api/voice-to-text', {
-        method: 'POST',
-        body: formData,
-      });
+        // Get the user's ID token
+        const token = await user.getIdToken();
 
-      const data = await res.json();
+        // Call the API route with Authorization header
+        const res = await fetch('/api/voice-to-text', {
+            method: 'POST',
+            headers: {
+                // Pass the ID token for authentication
+                'Authorization': `Bearer ${token}`,
+            },
+            body: formData,
+        });
 
-      if (!res.ok) {
-          console.error('API Error Response:', data.error || data);
-          throw new Error(data.error?.message || `Voice processing failed with status ${res.status}`);
-      }
+        const data = await res.json();
 
-      if (data.error) {
-         throw new Error(data.error.message || "Unknown error from voice processing API.");
-      }
+        if (!res.ok) {
+            console.error('API Error Response:', data.error || data);
+            throw new Error(data.error?.message || `Voice processing failed with status ${res.status}`);
+        }
 
-      if (!Array.isArray(data.items)) {
-          console.error("Invalid API response format. Expected 'items' array:", data);
-          throw new Error("Received invalid data structure from voice processing service.");
-      }
+        if (data.error) {
+            throw new Error(data.error.message || "Unknown error from voice processing API.");
+        }
 
-      // Use the imported EstimateItem type
-      setVoiceItems(data.items as EstimateItem[]);
-      toast({ title: "Voice Processing Successful", description: `Extracted ${data.items.length} items from voice input.` });
+        if (!Array.isArray(data.items)) {
+            console.error("Invalid API response format. Expected 'items' array:", data);
+            throw new Error("Received invalid data structure from voice processing service.");
+        }
+
+        // Use the imported EstimateItem type
+        setVoiceItems(data.items as EstimateItem[]);
+        toast({ title: "Voice Processing Successful", description: `Extracted ${data.items.length} items from voice input.` });
 
     } catch (error: any) {
-      console.error("Error calling voice processing API:", error);
-      setProcessingError(error.message || "Failed to process voice input.");
-      toast({ title: "Voice Processing Failed", description: error.message || "An error occurred.", variant: "destructive" });
+        console.error("Error calling voice processing API:", error);
+        setProcessingError(error.message || "Failed to process voice input.");
+        toast({ title: "Voice Processing Failed", description: error.message || "An error occurred.", variant: "destructive" });
     } finally {
-      setProcessingVoice(false);
+        setProcessingVoice(false);
     }
   };
 
@@ -123,6 +137,7 @@ export default function HomePage() {
              variant={activeInputMethod === 'voice' ? 'default' : 'outline'}
              onClick={() => setActiveInputMethod('voice')}
              className={activeInputMethod === 'voice' ? 'bg-primary text-primary-foreground' : ''}
+             disabled={!user} // Disable voice input if user is not logged in
           >
             <AudioLines className="mr-2 h-4 w-4" /> Voice Input
           </Button>
@@ -165,7 +180,17 @@ export default function HomePage() {
             <CardDescription>Record your estimate items verbally. The system will process the audio and extract items.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-             <VoiceRecorder onRecordingComplete={handleVoiceProcessingResult} />
+             {user ? ( // Only render recorder if user is logged in
+                <VoiceRecorder onRecordingComplete={handleVoiceProcessingResult} />
+             ) : (
+                 <Alert variant="default">
+                    <AlertTriangle className="h-4 w-4"/>
+                    <AlertTitle>Login Required</AlertTitle>
+                    <AlertDescription>
+                        Please log in to use the voice input feature.
+                    </AlertDescription>
+                 </Alert>
+             )}
               {isVoiceLoading && ( // Use dedicated voice loading state
                  <div className="flex items-center justify-center pt-4">
                     <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" />
