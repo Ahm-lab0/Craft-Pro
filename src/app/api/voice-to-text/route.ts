@@ -1,22 +1,8 @@
 // src/app/api/voice-to-text/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-// TODO: Define and import the actual Genkit flow 'processVoiceEstimateFlow'
-// Assuming it will be defined in a file like '@/lib/ai/flows/process-voice-estimate.ts'
-// import { processVoiceEstimateFlow } from '@/lib/ai/flows/process-voice-estimate'; // Placeholder import
-
-// Placeholder for the flow function signature and invocation
-async function processVoiceEstimateFlow(input: { audioBuffer: Buffer }): Promise<{ transcribed: string }> {
-  console.log('Placeholder: processVoiceEstimateFlow invoked with audio buffer.');
-  // In a real scenario, this would interact with a Genkit flow calling a Speech-to-Text model
-  // Example using a hypothetical Genkit/AI SDK:
-  // const result = await ai.speechToText({ audio: input.audioBuffer, model: 'whisper' });
-  // return { transcribed: result.text };
-
-  // Simulate transcription
-  await new Promise(resolve => setTimeout(resolve, 500)); // Simulate processing delay
-  return { transcribed: 'This is a simulated transcription from the API route.' };
-}
-
+import { runFlow } from '@genkit-ai/flow/server'; // Import runFlow for server-side invocation
+// Import input/output schemas and types for type safety with runFlow
+import { VoiceEstimateInputSchema, VoiceEstimateOutputSchema, type VoiceEstimateInput, type VoiceEstimateOutput } from '@/ai/flows/process-voice-estimate';
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,19 +16,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Basic check for audio type (optional but recommended)
-    if (!audio.type.startsWith('audio/')) {
+    // Determine the MIME type from the uploaded file
+    const mimeType = audio.type || 'audio/webm'; // Default to webm if not provided
+    if (!mimeType.startsWith('audio/')) {
         return new NextResponse(
-            JSON.stringify({ error: 'Invalid file type. Please upload an audio file.' }),
+            JSON.stringify({ error: `Invalid file type '${mimeType}'. Please upload an audio file.` }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
         );
     }
+    console.log(`Received audio file: ${audio.name}, type: ${mimeType}, size: ${audio.size}`);
+
 
     const buffer = Buffer.from(await audio.arrayBuffer());
 
-    // TODO: Replace placeholder call with the actual Genkit flow invocation
-    // Make sure the flow is defined and exported correctly.
-    const result = await processVoiceEstimateFlow({ audioBuffer: buffer });
+    // Prepare input for the flow, matching VoiceEstimateInputSchema
+    const flowInput: VoiceEstimateInput = {
+      audioBuffer: buffer,
+      mimeType: mimeType, // Pass the determined MIME type
+    };
+
+    // Invoke the Genkit flow by its registered name using runFlow
+    // Provide schemas for type safety
+    const result = await runFlow<typeof VoiceEstimateInputSchema, typeof VoiceEstimateOutputSchema>(
+        'processVoiceEstimateFlow', // The 'name' defined in ai.defineFlow
+        flowInput // Pass input matching the flow's input schema
+    );
 
     // Return the transcription result
     return NextResponse.json({ text: result.transcribed });
