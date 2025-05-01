@@ -36,6 +36,12 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
         # Create API key in Google AI Studio or Google Cloud Console
         GOOGLE_AI_KEY=YOUR_GOOGLE_AI_API_KEY
 
+        # === OPTIONAL OpenAI API Key (Server-side, NO 'NEXT_PUBLIC_' prefix) - For Voice Transcription (Whisper) ===
+        # NOTE: The @genkit-ai/openai package currently cannot be installed (404 error).
+        # Voice transcription functionality is DISABLED until this is resolved.
+        # If the package becomes available, uncomment the related code and add your key here.
+        # OPENAI_API_KEY=YOUR_OPENAI_API_KEY
+
         # === REQUIRED Stripe Integration (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
         # From Stripe Dashboard > Developers > API keys
         STRIPE_SECRET_KEY=YOUR_STRIPE_SECRET_KEY
@@ -78,6 +84,7 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
         *   **Crucially, set `NEXT_PUBLIC_APP_URL` to your actual production domain** (e.g., `https://your-app.vercel.app`).
         *   Store `FIREBASE_SERVICE_ACCOUNT` JSON securely in your hosting provider's secrets or environment variables (don't use the file path method in production).
         *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_ENCRYPTION_KEY`, and `NEXT_PUBLIC_QR_LINK_SECRET` as secrets/environment variables.
+        *   If the OpenAI package issue is resolved, store `OPENAI_API_KEY` as a secret as well.
         *   Ensure the environment variables used in the GitHub Actions workflows (`deploy.yml`, `flutter-mobile.yml`) are configured as Secrets in your GitHub repository settings.
     *   `NEXT_PUBLIC_ENCRYPTION_KEY` and `NEXT_PUBLIC_QR_LINK_SECRET` are exposed client-side. While necessary for client-side encryption/decryption in this setup, be aware of the implications. For higher security, consider server-side encryption or user-derived keys.
 
@@ -92,14 +99,14 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 ## Project Structure
 
 *   `src/app/`: Next.js App Router pages and layouts.
-    *   `api/`: API routes (e.g., Stripe webhook).
+    *   `api/`: API routes (e.g., Stripe webhook, voice-to-text).
 *   `src/components/`: Reusable UI components.
     *   `ui/`: ShadCN UI components.
     *   `dashboard/`: Dashboard-specific layout components.
     *   `estimates/`: Estimate-related components.
 *   `src/lib/`: Core logic and utilities.
     *   `ai/`: Genkit flows and AI-related logic.
-        *   `flows/`: Specific Genkit flow implementations.
+        *   `flows/`: Specific Genkit flow implementations (image, text, voice - currently disabled).
     *   `firebase/`: Firebase configuration, admin setup, services.
     *   `storage/`: Local storage and encryption logic.
     *   `export/`: PDF and Excel export functions.
@@ -128,11 +135,15 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 *   **Authentication:** Firebase Auth (Sign-up, Login, Password Reset, Email Verification, Session Persistence).
 *   **Dashboard:** Protected layout with sidebar navigation.
 *   **Estimates:** Fetching and displaying estimates from Firestore (user-specific).
-*   **AI Estimate Processing:** Upload handwritten estimate images, extract line items using Genkit (OCR simulation + validation).
+*   **AI Estimate Processing:**
+    *   Upload handwritten estimate images, extract line items using Genkit (OCR simulation + validation).
+    *   **Voice input recording (UI):** Interface allows recording audio.
+    *   **Voice transcription (DISABLED):** Backend transcription using OpenAI Whisper via Genkit is currently disabled due to `@genkit-ai/openai` package installation issues.
+    *   Text-based extraction of line items from text input using Genkit.
 *   **QR Code Generation:** Generate QR codes for client acceptance pages with encrypted link data.
 *   **Styling:** ShadCN UI components and Tailwind CSS with a custom theme.
 *   **Firebase Integration:** Firebase SDK (Auth, Firestore), Firebase Admin SDK (server-side role management).
-*   **Genkit Integration:** AI flows for estimate processing and QR code generation.
+*   **Genkit Integration:** AI flows for estimate processing (image, text). Voice flow is defined but non-functional due to package issues.
 *   **Offline Persistence:** Firestore offline caching enabled.
 *   **Local Encrypted Backup:** AES-256 encryption functions using `crypto-js`.
 *   **PDF/Excel Export:** PDF generation (`jspdf`) and Excel export (`exceljs`) with formulas.
@@ -170,6 +181,8 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
     *   Ensure `FIREBASE_SERVICE_ACCOUNT` (or `GOOGLE_APPLICATION_CREDENTIALS`) is correctly set up in your environment (server-side only). See `.env.local` example and production notes.
     *   For production (Vercel/Netlify/GitHub Actions), use the hosting provider's environment variable settings for the service account JSON.
 *   **Genkit `GOOGLE_AI_KEY`:** Ensure `GOOGLE_AI_KEY` is set server-side in your environment and server restarted. Check *terminal* logs.
-*   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions).
+*   **Voice Transcription Errors (DISABLED):**
+    *   The `@genkit-ai/openai` package required for Whisper transcription is currently unavailable via npm (`404 Not Found`). Voice input functionality is disabled.
+    *   If the package becomes available, ensure `OPENAI_API_KEY` is set server-side and uncomment the related code in `genkit.config.ts`, `src/ai/ai-instance.ts`, `src/ai/flows/process-voice-estimate.ts`, and `src/app/api/voice-to-text/route.ts`.
+*   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions). Resolve any dependency conflicts reported by `pnpm install`.
 *   **Build Errors:** Check the build logs in your CI/CD pipeline (GitHub Actions, Vercel) for specific errors related to TypeScript, missing dependencies, or environment variable issues during the build process.
-
