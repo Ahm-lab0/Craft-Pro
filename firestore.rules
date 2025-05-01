@@ -3,48 +3,46 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // User-specific estimates
+    // User Document - Allow read for authenticated users (needed for schedulers/settings)
+    // Consider restricting write access more granularly if needed.
+    match /users/{userId} {
+      allow read: if request.auth != null; // Allow any authenticated user to read (e.g., for scheduler to list users)
+                                          // If scheduler runs with service account, this might not be necessary,
+                                          // but better to be explicit if client-triggered actions need user lists.
+                                          // SECURITY: Consider if listing users is acceptable.
+                                          // Alternatively, scheduler could use admin SDK which bypasses rules.
+      allow write: if request.auth != null && request.auth.uid == userId; // Only user can write to their own top-level doc (e.g., profile info)
+    }
+
+    // User Estimates - Only the owner can read/write
     match /users/{userId}/estimates/{estimateId} {
-      // Allow logged-in user to read/write their own estimates
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // User-specific reports
+    // User Reports - Only the owner can read/write (or admin/scheduler via SDK)
     match /users/{userId}/reports/{reportId} {
-      // Allow logged-in user to read their own reports
-      allow read: if request.auth != null && request.auth.uid == userId;
-      // Typically reports are generated server-side (e.g., via flow/function),
-      // so write access might be restricted to server/admin roles.
-      // For now, allow user write for simplicity, but review this in production.
-      allow write: if request.auth != null && request.auth.uid == userId;
-    }
-
-     // User-specific settings (e.g., voice logging preference)
-    match /users/{userId}/settings/{settingDoc=**} { // Allow access to settings document(s)
-      // Allow logged-in user to read/write their own settings
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // User-specific voice logs (write often handled by server/flow)
-     match /users/{userId}/voiceLogs/{logId} {
-        // Allow user to read their own logs (if needed for history?)
-        allow read: if request.auth != null && request.auth.uid == userId;
-        // Restrict write access - typically server/flows should write logs
-        allow write: if false; // Or restrict to specific server logic if needed
+    // User Settings (like voice logging preference) - Only the owner can read/write
+    match /users/{userId}/settings/{settingDoc=**} { // Use wildcard for potential nested settings
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-     // Global voice logs collection (if used - needs careful rules)
-     match /voiceLogs/{logId} {
-        // Restrict read access heavily
-        allow read: if false; // Or check for admin role: request.auth.token.admin == true;
-        // Restrict write access - flows/server should write here
-        allow write: if false;
-     }
+    // Voice Logs - Restrict write access (e.g., only via backend function/flow)
+    // Read access might be granted to the user or admin roles.
+    match /voiceLogs/{logId} {
+       // Allow read only by the user who owns the log (if userId field exists in the log)
+       // allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+       // OR allow read only by admin (requires checking custom claims)
+       // allow read: if request.auth != null && request.auth.token.role == 'admin';
 
-
-    // Default deny all other paths for safety
-    match /{document=**} {
-      allow read, write: if false;
+       // Disallow direct client writes. Writes should happen via trusted backend (flow/function).
+       allow write: if false;
+       allow read: if false; // Example: Disallow client reads too, only backend access
     }
+
+     // Optional: Rules for other collections if they exist (e.g., clients, templates)
+
   }
 }

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Use server admin SDK
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 // Assuming sendEmail utility exists and works server-side
-// import { sendEmail } from '@/lib/utils/email';
+import { sendEmail } from '@/lib/utils/email';
 
 // Define input schema (empty for now, might add filtering options later)
 const AutoFollowUpReminderInputSchema = z.object({}).describe("Input for the reminder flow (currently empty).");
@@ -36,7 +36,7 @@ const autoFollowUpReminderInternalFlow = ai.defineFlow<
         name: 'autoFollowUpReminderFlow', // Name used by runFlow
         inputSchema: AutoFollowUpReminderInputSchema,
         outputSchema: AutoFollowUpReminderOutputSchema,
-        description: "Scans for pending estimates older than 3 days and sends email reminders.",
+        description: "Scans for 'sent' estimates older than 3 days and sends email reminders.",
     },
     async (input) => {
         console.log('[Reminder Flow] Starting...');
@@ -56,7 +56,7 @@ const autoFollowUpReminderInternalFlow = ai.defineFlow<
             // Query across all users' estimates collection group
             // Status 'sent' is used based on the current EstimateCard logic
             const pendingEstimates = await db.collectionGroup('estimates')
-                .where('status', '==', 'sent')
+                .where('status', '==', 'sent') // Use 'sent' status as per EstimateCard logic
                 .where('createdAt', '<=', cutoff)
                 .get();
 
@@ -74,7 +74,8 @@ const autoFollowUpReminderInternalFlow = ai.defineFlow<
                      continue;
                 }
 
-                // Check if a reminder was already sent recently (within the cutoff period)
+                // Check if a reminder was already sent recently (e.g., within the last 3 days to avoid spam)
+                // Use a specific field like 'lastReminderSent' if you add one.
                 if (data.lastReminderSent && data.lastReminderSent instanceof Timestamp && data.lastReminderSent.toMillis() >= cutoff.toMillis()) {
                     console.log(`[Reminder Flow] Skipping estimate ${estimateId} (User: ${userId}). Reminder already sent recently.`);
                     continue;
@@ -83,16 +84,14 @@ const autoFollowUpReminderInternalFlow = ai.defineFlow<
                 console.log(`[Reminder Flow] Preparing to send reminder for estimate ${estimateId} (User: ${userId}) to ${data.clientEmail}...`);
 
                 // --- Trigger email logic here ---
-                // Replace with actual email sending implementation (e.g., using SendGrid, Resend)
                 try {
-                    // await sendEmail(data.clientEmail, {
-                    //     subject: `Reminder: Your Estimate ${estimateId} from QuoteCraft Pro`,
-                    //     body: `Hi ${data.clientName},\n\nThis is a friendly reminder about the estimate we sent on ${data.createdAt?.toDate().toLocaleDateString()}.\nPlease let us know if you have any questions.\n\nThanks,\nQuoteCraft Pro Team`
-                    // });
+                    const subject = `Reminder: Your Estimate from QuoteCraft Pro (ID: ${estimateId})`;
+                    const body = `Hi ${data.clientName || 'Valued Client'},\n\nThis is a friendly reminder regarding the estimate we sent you on ${data.createdAt?.toDate().toLocaleDateString() || 'a recent date'}.\n\nPlease let us know if you have any questions or would like to proceed.\n\nBest regards,\nThe QuoteCraft Pro Team`;
 
-                    console.log(`[Reminder Flow] **Placeholder** Email sent to ${data.clientEmail} for estimate ${estimateId}.`); // Placeholder log
+                    await sendEmail(data.clientEmail, { subject, body });
+                    console.log(`[Reminder Flow] Reminder email sent successfully to ${data.clientEmail} for estimate ${estimateId}.`);
 
-                    // Update the estimate document to mark reminder sent
+                    // Update the estimate document to mark reminder sent time
                     await doc.ref.update({ lastReminderSent: now });
                     remindersSentCount++;
                     console.log(`[Reminder Flow] Updated lastReminderSent for estimate ${estimateId}.`);
@@ -109,6 +108,7 @@ const autoFollowUpReminderInternalFlow = ai.defineFlow<
 
         } catch (error: any) {
             console.error('[Reminder Flow] Unhandled error during flow execution:', error);
+            // Ensure the output matches the schema even on top-level failure
             return { status: 'failed', remindersSent: remindersSentCount, errorsEncountered: errorsCount + 1 };
         }
     }
