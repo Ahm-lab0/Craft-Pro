@@ -6,14 +6,15 @@ import { getFunctions } from "firebase/functions";
 
 // --- IMPORTANT ---
 // Firebase configuration is loaded from environment variables.
-// ... (rest of the initial comments explaining env vars remain the same) ...
+// Ensure these variables are correctly set in your .env.local file for local development
+// and in your hosting environment's secrets/variables for production.
 // ---
 
 console.log("--- Firebase Config Loading ---"); // Log when this module is evaluated
 
 // Use FirebaseOptions type for stricter config definition
 const firebaseConfig: FirebaseOptions = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY, // API Key is crucial
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
@@ -23,17 +24,30 @@ const firebaseConfig: FirebaseOptions = {
 };
 
 // --- START DEBUG LOGGING ---
-// ... (rest of the debug logging remains the same) ...
+console.log("Loaded Firebase Config:");
+console.log("  apiKey:", firebaseConfig.apiKey ? '***' : 'MISSING!'); // Hide key value
+console.log("  authDomain:", firebaseConfig.authDomain);
+console.log("  projectId:", firebaseConfig.projectId);
+console.log("  storageBucket:", firebaseConfig.storageBucket);
+console.log("  messagingSenderId:", firebaseConfig.messagingSenderId);
+console.log("  appId:", firebaseConfig.appId);
 // --- END DEBUG LOGGING ---
 
 // Check if essential Firebase config variables are present during initialization.
 let firebaseInitializationError = false;
 const missingVars: string[] = [];
-// ... (rest of the missing variable checks remain the same) ...
+
+if (!firebaseConfig.apiKey) missingVars.push("NEXT_PUBLIC_FIREBASE_API_KEY");
+if (!firebaseConfig.authDomain) missingVars.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
+if (!firebaseConfig.projectId) missingVars.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
+// Add checks for other *required* variables if necessary
 
 if (missingVars.length > 0) {
     firebaseInitializationError = true;
-    // ... (rest of the critical error message remains the same) ...
+    console.error("CRITICAL Firebase Config Error: The following environment variables are missing or invalid:");
+    missingVars.forEach(v => console.error(`  - ${v}`));
+    console.error("Please ensure they are correctly set in your .env.local file (for local dev) or environment variables (for production) and RESTART your server.");
+    console.error("See the README.md > Set Up Environment Variables section for details.");
 }
 
 // Initialize Firebase App
@@ -50,7 +64,12 @@ try {
 } catch (error: any) {
     firebaseInitializationError = true;
     app = undefined;
-    // ... (rest of the initialization failed message remains the same) ...
+    console.error(`Firebase Initialization Failed! Error: ${error.message || error}`);
+    // Log the specific error code if available (helpful for API key issues)
+    if (error.code) {
+        console.error(`Firebase Error Code: ${error.code}`);
+    }
+    console.error("Double-check your Firebase config values in .env.local / environment variables and restart.");
 }
 
 // Function to initialize Firestore with persistence
@@ -81,6 +100,7 @@ let auth: ReturnType<typeof getAuth> | undefined;
 let db: ReturnType<typeof getFirestore> | undefined; // Initialize as undefined
 let functions: ReturnType<typeof getFunctions> | undefined;
 
+// Store the promise for Firestore initialization
 let firestoreInitializationPromise: Promise<void> | null = null;
 
 if (app && !firebaseInitializationError) {
@@ -124,5 +144,6 @@ if (app && !firebaseInitializationError) {
 
 // Export the initialized services (db might still be undefined initially)
 // Components using 'db' need to be aware it might be initializing or failed.
-// Consider adding a way to check Firestore readiness if needed.
+// The firestoreInitializationPromise can be awaited if immediate access is needed,
+// but typically components should handle the potentially undefined 'db' state.
 export { app, auth, db, functions, firestoreInitializationPromise };

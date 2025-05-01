@@ -16,6 +16,8 @@ const Switch = React.forwardRef<
     )}
     {...props}
     ref={ref}
+    // Ensure aria-label is passed correctly to the underlying element
+    aria-label={props['aria-label']}
   >
     <SwitchPrimitives.Thumb
       className={cn(
