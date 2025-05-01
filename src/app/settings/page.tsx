@@ -1,4 +1,4 @@
-'use client';
+'use client'; // Required for useState, useEffect, event handlers
 
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
 import VoiceLoggingToggle from '@/components/settings/VoiceLoggingToggle';
@@ -24,12 +24,12 @@ export default function SettingsPage() {
             }
             setLoadingSettings(true);
             try {
-                // Adjust doc path if settings are nested, e.g., under 'preferences'
-                 const settingsRef = doc(db, `users/${user.uid}/settings`);
+                // Correct path to the single settings document
+                const settingsRef = doc(db, `users/${user.uid}/settings`);
                 const docSnap = await getDoc(settingsRef);
                 if (docSnap.exists()) {
                     setInitialVoiceLoggingValue(docSnap.data()?.voiceLoggingEnabled === true);
-                    // Note: NotificationSettings handles its own loading/fetching via onSnapshot
+                    // NotificationSettings handles its own fetching/loading
                 } else {
                     // Set default if settings doc doesn't exist
                     setInitialVoiceLoggingValue(false); // Default voice logging to disabled
@@ -47,40 +47,40 @@ export default function SettingsPage() {
 
     return (
         <DashboardLayout>
-            <h1 className="text-3xl font-bold mb-6 text-primary flex items-center"><Settings className="mr-2 h-7 w-7"/> Settings</h1>
+            <div className="max-w-2xl mx-auto p-6">
+                <h1 className="text-2xl font-bold mb-6 flex items-center text-primary"><Settings className="mr-2 h-6 w-6"/> Settings</h1>
 
-            <div className="space-y-8 max-w-2xl mx-auto">
-                 {/* Voice Logging Card */}
-                 <Card>
-                     <CardHeader>
-                        <CardTitle className="flex items-center"><MicVocal className="mr-2 h-5 w-5 text-primary"/> Voice Data Settings</CardTitle>
+                {/* Voice Logging Card */}
+                <Card className="mb-6">
+                    <CardHeader>
+                        <CardTitle className="flex items-center"><MicVocal className="mr-2 h-5 w-5 text-primary"/> Voice Data</CardTitle>
                         <CardDescription>Manage how your voice input data is used.</CardDescription>
-                     </CardHeader>
-                     <CardContent>
+                    </CardHeader>
+                    <CardContent className="p-6">
                         {loadingSettings ? (
-                           <div className="flex items-center justify-between p-4 border rounded-lg">
+                            <div className="flex items-center justify-between p-4 border rounded-lg">
                                 <Skeleton className="h-5 w-3/5 rounded" />
                                 <Skeleton className="h-6 w-11 rounded-full" />
                             </div>
                         ) : (
                             <VoiceLoggingToggle initialValue={initialVoiceLoggingValue} />
                         )}
-                     </CardContent>
-                 </Card>
+                    </CardContent>
+                </Card>
 
-                  {/* Notification Settings Card */}
-                 <Card>
-                     <CardHeader>
-                        <CardTitle className="flex items-center"><BellRing className="mr-2 h-5 w-5 text-primary"/> Notification Settings</CardTitle>
+                 {/* Notification Settings Card */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center"><BellRing className="mr-2 h-5 w-5 text-primary"/> Notifications</CardTitle>
                         <CardDescription>Control automated email notifications.</CardDescription>
-                     </CardHeader>
-                     <CardContent>
-                        {/* NotificationSettings handles its own loading state internally */}
-                         <NotificationSettings />
-                     </CardContent>
-                 </Card>
+                    </CardHeader>
+                    <CardContent className="p-6">
+                        {/* NotificationSettings handles its own loading */}
+                        <NotificationSettings />
+                    </CardContent>
+                </Card>
 
-                 {/* Add other settings sections here as needed */}
+                {/* Add other settings sections/cards here as needed */}
             </div>
         </DashboardLayout>
     );
