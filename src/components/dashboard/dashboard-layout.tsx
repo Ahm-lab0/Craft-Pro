@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2 } from 'lucide-react'; // Add MailWarning, RefreshCw, ShieldAlert, Loader2
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2 } from 'lucide-react'; // Add Settings icon
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
@@ -267,6 +267,19 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
+             {/* Add Settings link */}
+             <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                isActive={pathname === "/settings"}
+                tooltip={t('settings')} // Use translation for tooltip
+              >
+                <Link href="/settings">
+                  <Settings /> {/* Use Settings icon */}
+                  <span>{t('settings')}</span> {/* Use translation */}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
              {/* Add other menu items as needed, using t() for labels and tooltips */}
           </SidebarMenu>
         </SidebarContent>
@@ -302,3 +315,4 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     </SidebarProvider>
   );
 }
+

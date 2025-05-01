@@ -1,3 +1,4 @@
+
 {
   "appName": "QuoteCraft Pro",
   "welcome": "Welcome to QuoteCraft Pro!",
@@ -76,3 +77,4 @@
   "tooManyRequestsError": "Too many requests. Please wait a while before trying again.",
   "adminAction": "Admin Action"
 }
+
