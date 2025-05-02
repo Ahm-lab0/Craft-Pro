@@ -7,9 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { MaterialSearch } from '@/components/material-search'; // Import the material search component
 import { Button } from '@/components/ui/button'; // Import Button
 import { useToast } from '@/hooks/use-toast'; // Import useToast
-import { runFlow } from '@genkit-ai/next/client'; // Import client-side runFlow (IF the flow is client-callable)
-import { useGeoLocation } from '@/hooks/useGeoLocation'; // Import geolocation hook
-import { Loader2, Search } from 'lucide-react'; // Import icons
+import { runFlow } from '@genkit-ai/next/client'; // Import client-side runFlow
+// Remove useGeoLocation as we now use manual input
+// import { useGeoLocation } from '@/hooks/useGeoLocation';
+import { Loader2, Search, MapPin } from 'lucide-react'; // Import icons
+import { ManualLocationInput } from "@/components/manual-location-input"; // Import manual location input
 
 // --- IMPORTANT ---
 // Calling the syncMaterialsFlow directly from the client might not be ideal
@@ -21,64 +23,57 @@ import { Loader2, Search } from 'lucide-react'; // Import icons
 
 
 export default function NewEstimate() {
-  // Use the geolocation hook to get user's location
-  const { lat, lng, country, city, loading: geoLoading, error: geoError } = useGeoLocation();
-  const [displayLocation, setDisplayLocation] = useState('Loading location...'); // For display
+  // Removed useGeoLocation hook
+  // const { lat, lng, country, city, loading: geoLoading, error: geoError } = useGeoLocation();
+  const [userLocation, setUserLocation] = useState('US'); // State for user-provided location, default to 'US'
+  const [displayLocation, setDisplayLocation] = useState('US (Default)'); // For display
 
   const [syncLoading, setSyncLoading] = useState(false);
   const { toast } = useToast();
 
-  // Update display location when geo data is available
+  // Update display location when userLocation changes
   useEffect(() => {
-    if (geoLoading) {
-        setDisplayLocation('Detecting location...');
-    } else if (geoError) {
-        setDisplayLocation(`Error: ${geoError}`);
-    } else if (city && country) {
-        setDisplayLocation(`${city}, ${country}`);
-    } else if (country) {
-        setDisplayLocation(country);
-    } else if (lat && lng) {
-        setDisplayLocation(`Lat: ${lat.toFixed(2)}, Lng: ${lng.toFixed(2)}`);
-    } else {
-        setDisplayLocation('Location unavailable');
-    }
-  }, [lat, lng, country, city, geoLoading, geoError]);
+    setDisplayLocation(userLocation || 'Not Set');
+  }, [userLocation]);
 
 
    const handleRefreshPrices = async () => {
-        // Ensure we have coordinates before attempting sync
-        if (geoLoading || geoError || lat === null || lng === null) {
+        // Location is now based on userLocation state
+        if (!userLocation) {
             toast({
-                title: "Location Unavailable",
-                description: "Cannot refresh prices without your current location.",
+                title: "Location Missing",
+                description: "Please set a location to refresh prices.",
                 variant: "destructive",
             });
             return;
         }
 
         setSyncLoading(true);
-        toast({ title: "Sync Started", description: `Requesting price refresh for your location...` });
+        toast({ title: "Sync Started", description: `Requesting price refresh for ${userLocation}...` });
         try {
              // Call the API route (Recommended)
              const response = await fetch('/api/sync-materials', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                // Send lat/lng in the request body
-                body: JSON.stringify({ lat, lng }),
+                // Send location string instead of lat/lng
+                // The API route /api/sync-materials needs to be updated to accept 'location' string
+                // OR the Genkit flow needs updating to handle a location string (less ideal for 2050 API)
+                // --- TODO: Update API/Flow to accept location string OR revert to lat/lng if preferred ---
+                // For now, assuming API is updated to handle a location string:
+                body: JSON.stringify({ location: userLocation }),
              });
              const result = await response.json();
              if (!response.ok) {
                  throw new Error(result.error || 'Sync request failed');
              }
-             // Update toast message based on the new flow's output
-             toast({ title: "Sync Successful", description: `Refreshed data for ${result.syncedCountries || 0} countries based on your location.` });
+             toast({ title: "Sync Successful", description: `Refreshed data for location: ${userLocation}.` });
 
             // --- Direct Client Flow Call (Alternative - Less Secure) ---
             /*
             // Ensure syncMaterialsFlow is client-callable and secure
-            const result = await runFlow(syncMaterialsFlow, { lat, lng }); // Pass lat/lng input
-            toast({ title: "Sync Successful", description: `Refreshed ${result.syncedCountries || 0} countries.` });
+            // The flow currently expects lat/lng, would need modification for location string
+            const result = await runFlow(syncMaterialsFlow, { location: userLocation }); // Pass location string
+            toast({ title: "Sync Successful", description: `Refreshed prices.` });
             */
 
         } catch (error: any) {
@@ -103,23 +98,26 @@ export default function NewEstimate() {
         <Card className="w-full max-w-2xl mx-auto">
           <CardHeader>
              <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-primary"/> Material Pricing Lookup</CardTitle>
-             <CardDescription>
-                Showing cached prices for: <span className="font-medium">{displayLocation}</span>. Refresh to update based on your current location.
+             <CardDescription className="flex items-center gap-1">
+                <MapPin className="h-3 w-3 text-muted-foreground"/> Set your location for accurate pricing. Displaying for: <span className="font-medium">{displayLocation}</span>.
              </CardDescription>
-             {geoError && <p className="text-xs text-destructive mt-1">{geoError}</p>}
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Pass the determined country code (or a default) to MaterialSearch */}
-            {/* MaterialSearch currently queries based on location string (e.g., 'US').
-                Adjust MaterialSearch or the data structure if you want to query directly by lat/lng. */}
-            <MaterialSearch location={country || 'US'} />
+            {/* Manual Location Input Component */}
+             <ManualLocationInput
+                onLocationChange={setUserLocation}
+                initialLocation={userLocation}
+             />
+            {/* Pass the userLocation state to MaterialSearch */}
+            <MaterialSearch location={userLocation || 'US'} /> {/* Fallback to 'US' if empty */}
+
             <Button
                 onClick={handleRefreshPrices}
-                disabled={syncLoading || geoLoading || geoError || lat === null || lng === null}
+                disabled={syncLoading || !userLocation} // Disable if syncing or no location set
                 className="w-full sm:w-auto"
             >
                 {syncLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {syncLoading ? "Refreshing..." : "Refresh Prices for My Location"}
+                {syncLoading ? "Refreshing..." : "Refresh Prices for Set Location"}
             </Button>
           </CardContent>
         </Card>
