@@ -1,4 +1,3 @@
-
 // lib/firebase/server.ts
 // For server-side Firebase Admin SDK operations (e.g., setting custom claims, verifying tokens in API routes)
 
@@ -85,6 +84,11 @@ export function getFirebaseAdminApp(): admin.app.App {
     throw new Error(`Firebase Admin SDK failed to initialize: ${error.message}`);
   }
 }
+
+// Export the function to get the admin instance
+export const auth = () => getFirebaseAdminApp().auth();
+export const db = () => getFirebaseAdminApp().firestore();
+
 
 // --- Example of getting Admin Auth service ---
 // import { getAuth as getAdminAuth } from 'firebase-admin/auth';

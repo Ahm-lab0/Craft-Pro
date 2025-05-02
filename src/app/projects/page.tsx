@@ -12,24 +12,7 @@ import { db } from "@/lib/firebase/config"; // Use client SDK instance
 import { useAuthContext } from "@/contexts/auth-context";
 import { collection, getDocs, query, where, orderBy, DocumentData } from "firebase/firestore";
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"; // Import layout
-
-// Assuming ProjectCard exists and accepts a project prop like this:
-// interface Project { id: string; [key: string]: any; }
-// import { ProjectCard } from "@/components/project-card"; // Uncomment if ProjectCard exists
-
-// Temporary ProjectCard placeholder (replace with your actual component)
-const ProjectCard = ({ project }: { project: { id: string; [key: string]: any } }) => (
-  <Card>
-    <CardHeader>
-      <CardTitle>{project.name || 'Unnamed Project'}</CardTitle>
-    </CardHeader>
-    <CardContent>
-      <p className="text-sm text-muted-foreground">Status: {project.status || 'N/A'}</p>
-      {/* Add more project details */}
-    </CardContent>
-  </Card>
-);
-// End Temporary ProjectCard placeholder
+import ProjectCard from "@/components/project-card"; // Import ProjectCard
 
 // Define the Project type based on expected Firestore data
 interface Project extends DocumentData {

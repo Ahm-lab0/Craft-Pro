@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users } from 'lucide-react'; // Added Users icon
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users, FolderKanban } from 'lucide-react'; // Added Users and FolderKanban icons
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
@@ -260,7 +260,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
              <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
-                isActive={pathname === "/clients"}
+                isActive={pathname.startsWith("/clients")} // Use startsWith for active state
                 tooltip={'Clients'} // TODO: Add translation
               >
                 <Link href="/clients">
@@ -269,6 +269,19 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
+             {/* Add Projects link */}
+             <SidebarMenuItem>
+                <SidebarMenuButton
+                    asChild
+                    isActive={pathname.startsWith("/projects")} // Use startsWith for active state
+                    tooltip={'Projects'} // TODO: Add translation
+                >
+                    <Link href="/projects">
+                    <FolderKanban /> {/* Use FolderKanban icon */}
+                    <span>Projects</span> {/* TODO: Add translation */}
+                    </Link>
+                </SidebarMenuButton>
+             </SidebarMenuItem>
              <SidebarMenuItem>
               <SidebarMenuButton
                 asChild

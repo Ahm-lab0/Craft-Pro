@@ -1,4 +1,3 @@
-
 // components/project-form.tsx
 "use client";
 import { useForm } from "react-hook-form";
@@ -18,12 +17,14 @@ import { useState } from "react"; // Import useState for loading
 // Use coerce.date() for better handling of datetime-local input
 const projectSchema = z.object({
   name: z.string().min(2, { message: "Project name must be at least 2 characters." }),
+  // Use string inputs for datetime-local and coerce them to dates
   startDate: z.string().pipe(z.coerce.date({ invalid_type_error: "Invalid start date/time." })),
   endDate: z.string().pipe(z.coerce.date({ invalid_type_error: "Invalid end date/time." })),
 }).refine(data => data.endDate > data.startDate, {
     message: "End date must be after start date.",
     path: ["endDate"], // Attach error to endDate field
 });
+
 
 // Define the props for the component
 export interface ProjectFormProps {

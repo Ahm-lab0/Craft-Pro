@@ -7,6 +7,7 @@ import { getFirebaseAdminApp } from "@/lib/firebase/server"; // Use server SDK
 import { getFirestore } from "firebase-admin/firestore"; // Use server SDK Firestore
 import { notFound } from "next/navigation"; // Import notFound for 404 handling
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"; // Import Layout
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card
 
 // Define a basic type for the project data fetched server-side
 interface ProjectData {
@@ -65,17 +66,31 @@ export default async function ProjectDetailPage({
 
         {!fetchError && params.projectId && (
             <div className="grid lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-card p-4 rounded-lg shadow">
-                {/* ProjectTimeline likely needs client-side interaction */}
-                <ProjectTimeline projectId={params.projectId} />
-            </div>
+                <div className="lg:col-span-2">
+                    {/* ProjectTimeline likely needs client-side interaction */}
+                    <Card className="shadow-sm">
+                        <CardHeader>
+                             <CardTitle className="text-lg font-semibold">Project Timeline</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                           <ProjectTimeline projectId={params.projectId} />
+                        </CardContent>
+                    </Card>
+                </div>
 
-            <div className="space-y-6">
-                {/* MilestoneTracker likely needs client-side interaction */}
-                <MilestoneTracker projectId={params.projectId} />
-                {/* TaskList needs client-side interaction */}
-                <TaskList projectId={params.projectId} />
-            </div>
+                <div className="space-y-6">
+                    {/* MilestoneTracker likely needs client-side interaction */}
+                     <Card className="shadow-sm">
+                        <CardHeader>
+                            <CardTitle className="text-lg font-semibold">Milestones</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <MilestoneTracker projectId={params.projectId} />
+                        </CardContent>
+                     </Card>
+                    {/* TaskList needs client-side interaction */}
+                    <TaskList projectId={params.projectId} />
+                </div>
             </div>
         )}
         </div>
