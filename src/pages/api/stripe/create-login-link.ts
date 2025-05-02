@@ -97,6 +97,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         console.log(`Creating login link for Stripe account: ${accountId}`);
         let loginLink: Stripe.LoginLink;
         try {
+            // The createLoginLink method does not accept a redirect_url parameter directly.
+            // Redirects are configured in your Stripe Connect settings.
             loginLink = await stripe.accounts.createLoginLink(accountId);
             // Log activity
             await logStripeActivity(userIdFromToken, 'create_stripe_login_link', { accountId: accountId });

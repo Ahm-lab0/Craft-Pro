@@ -18,7 +18,8 @@ if (!stripePublishableKey) {
 // Load Stripe outside of the component to avoid recreating it on every render
 const stripePromise = stripePublishableKey ? loadStripe(stripePublishableKey) : null;
 
-export function StripeOnboarding() {
+// Renamed component from StripeOnboarding to PaymentOnboarding
+export function PaymentOnboarding() {
   const { user } = useAuthContext(); // Use the correct auth context hook
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
