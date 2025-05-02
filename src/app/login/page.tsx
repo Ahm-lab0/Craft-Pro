@@ -1,14 +1,14 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react'; // Import useEffect
 import Link from 'next/link'; // Import Link
-import { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification, signOut } from 'firebase/auth'; // Import persistence, sendEmailVerification, signOut
+import { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, sendEmailVerification, signOut } from 'firebase/auth'; // Import persistence types and setPersistence
 import { auth } from '@/lib/firebase/config'; // Import potentially undefined auth
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox"; // Import Checkbox
+// import { Checkbox } from "@/components/ui/checkbox"; // Remove Checkbox import
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from 'next/navigation'; // Import useRouter
@@ -19,13 +19,33 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [keepLoggedIn, setKeepLoggedIn] = useState(false); // State for checkbox
+  // const [keepLoggedIn, setKeepLoggedIn] = useState(false); // Remove state for checkbox
   const [loading, setLoading] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null); // Specific error for verification
   const { toast } = useToast();
   const router = useRouter(); // Initialize useRouter
+
+  // Effect to set persistence on component mount
+  useEffect(() => {
+    if (auth) {
+      setPersistence(auth, browserLocalPersistence)
+        .then(() => {
+          console.log("Firebase Auth persistence set to LOCAL.");
+        })
+        .catch((error) => {
+          console.error("Error setting Firebase Auth persistence:", error);
+          // Handle the error appropriately, maybe show a toast
+          toast({
+            title: "Persistence Error",
+            description: "Could not set login persistence. You might be logged out after closing the browser.",
+            variant: "destructive"
+          });
+        });
+    }
+  }, []); // Empty dependency array means this runs once on mount
+
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,9 +70,7 @@ export default function LoginPage() {
     // --- End Firebase Auth Check ---
 
     try {
-      // Set persistence based on checkbox state BEFORE signing in
-      const persistence = keepLoggedIn ? browserLocalPersistence : browserSessionPersistence;
-      await setPersistence(auth, persistence);
+      // Persistence is set via useEffect, no need to set it here anymore
 
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
@@ -273,8 +291,9 @@ export default function LoginPage() {
                  aria-describedby={error ? "login-error" : undefined}
               />
             </div>
-             <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
+             {/* Remove "Keep me logged in" checkbox section */}
+             <div className="flex items-center justify-end">
+                {/* <div className="flex items-center space-x-2">
                     <Checkbox
                         id="keep-logged-in"
                         checked={keepLoggedIn}
@@ -284,7 +303,7 @@ export default function LoginPage() {
                     <Label htmlFor="keep-logged-in" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                         Keep me logged in
                     </Label>
-                </div>
+                </div> */}
                 <Link href="/forgot-password" className="text-sm text-primary hover:underline">Forgot password?</Link>
              </div>
 
@@ -311,7 +330,7 @@ export default function LoginPage() {
             <AlertTitle>Feature Notes</AlertTitle>
             <AlertDescription>
               <ul className="list-disc pl-5 space-y-1 text-xs">
-                <li><strong>Keep me logged in:</strong> Uses local browser storage to remember your session across browser restarts. Uncheck for shared computers.</li>
+                <li><strong>Persistent Login:</strong> Login state is now remembered across browser sessions by default.</li>
                 <li><strong>Biometric Login:</strong> Placeholder for future secure login with device fingerprint/face recognition (WebAuthn).</li>
                 <li><strong>Email Verification:</strong> You must verify your email address after signing up by clicking the link sent to your inbox.</li>
                  <li><strong>Configuration:</strong> If you see 'API Key Invalid' errors, ensure your `.env.local` file is correct and you've restarted the development server (see README).</li>
