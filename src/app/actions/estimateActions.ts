@@ -4,6 +4,7 @@
 import { getFirebaseAdminApp } from "@/lib/firebase/server";
 import { getFirestore, FieldValue, Timestamp as AdminTimestamp } from 'firebase-admin/firestore'; // Use Admin Timestamp
 import { revalidatePath } from 'next/cache'; // To potentially refresh cached pages
+import { Quote } from "@/types/quote"; // Import Quote type for structure
 
 interface UpdateApprovalInput {
     userId: string;
@@ -72,7 +73,7 @@ export async function updateClientApproval(input: UpdateApprovalInput): Promise<
             return { success: false, error: 'Estimate not found.' };
         }
 
-        const estimateData = estimateSnap.data();
+        const estimateData = estimateSnap.data() as Quote; // Cast to Quote type
         console.log("[Server Action] Estimate data found.");
 
         // 2. Validate the public token
@@ -93,7 +94,8 @@ export async function updateClientApproval(input: UpdateApprovalInput): Promise<
         // Use dot notation to update specific fields within the clientApproval map
         const updatePayload: any = {
             'clientApproval.status': approvalData.status,
-            'clientApproval.approvedAt': FieldValue.serverTimestamp(), // Use Firestore server timestamp
+            // Use Firestore server timestamp for approval time
+            'clientApproval.approvedAt': approvalData.status === 'approved' ? FieldValue.serverTimestamp() : null,
             'clientApproval.clientName': approvalData.clientName,
             'clientApproval.clientComment': approvalData.clientComment,
             // Update overall status based on approval status

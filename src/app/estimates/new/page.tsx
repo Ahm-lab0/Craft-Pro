@@ -8,6 +8,9 @@ import { EstimateTemplateForm } from "@/components/estimate-template-form";
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { Input } from "@/components/ui/input"; // Import Input
+import { Label } from "@/components/ui/label"; // Import Label
+import { Textarea } from "@/components/ui/textarea"; // Import Textarea
 // Assuming EstimateItem type is defined elsewhere, e.g., in types/estimate-types.ts
 import type { EstimateItem } from '@/types/estimate-types'; // Import EstimateItem type
 // Import Quote type for context (though we're primarily dealing with items here)
@@ -16,8 +19,9 @@ import { Button } from "@/components/ui/button"; // Import Button
 import { db, auth } from "@/lib/firebase/config"; // Import Firebase config
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore'; // Import Firestore functions
 import { useToast } from "@/hooks/use-toast"; // Import useToast
-import { generatePublicToken } from "@/lib/utils"; // Import token generator
+// Remove generatePublicToken import, use uuid directly
 import { useRouter } from 'next/navigation'; // Import router for redirection
+import { v4 as uuidv4 } from "uuid"; // Import uuid for token generation
 
 export default function NewEstimatePage() {
   const [items, setItems] = useState<EstimateItem[]>([]); // Use EstimateItem type
@@ -67,6 +71,7 @@ export default function NewEstimatePage() {
      try {
         // Calculate total from items
         const total = items.reduce((sum, item) => sum + (item.total ?? 0), 0);
+        const publicToken = uuidv4(); // Generate unique public token
 
         // Prepare the new estimate data according to the Quote type
         const newEstimateData: Omit<Quote, 'id' | 'createdAt'> = {
@@ -83,8 +88,8 @@ export default function NewEstimatePage() {
                 clientComment: null,
                 clientSignatureUrl: null,
             },
-            publicToken: generatePublicToken(), // Generate a unique token
-            // createdAt will be set by Firestore serverTimestamp
+            publicToken: publicToken, // Add the generated token
+            // userId: user.uid, // Store userId if needed for rules/queries directly on the doc
         };
 
         const estimatesColRef = collection(db, `users/${user.uid}/estimates`);
@@ -123,7 +128,7 @@ export default function NewEstimatePage() {
                 <CardContent className="space-y-4">
                      {/* Client Info */}
                     <div>
-                        <label htmlFor="clientName" className="block text-sm font-medium text-gray-700 mb-1">Client Name</label>
+                        <Label htmlFor="clientName" className="block text-sm font-medium mb-1">Client Name</Label>
                         <Input
                             id="clientName"
                             value={clientName}
@@ -133,7 +138,7 @@ export default function NewEstimatePage() {
                         />
                     </div>
                     <div>
-                         <label htmlFor="estimateDescription" className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                         <Label htmlFor="estimateDescription" className="block text-sm font-medium mb-1">Description</Label>
                         <Textarea
                             id="estimateDescription"
                             value={estimateDescription}
@@ -208,3 +213,4 @@ export default function NewEstimatePage() {
     </DashboardLayout>
   );
 }
+

@@ -1,20 +1,22 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState } from "react";
 import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Button } from "@/components/ui/button";
+import { Input } from '@/components/ui/input'; // Import Input
+import { Label } from '@/components/ui/label'; // Import Label
+import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import SignaturePad from '@/components/SignaturePad'; // Assuming this component exists
 import { useToast } from '@/hooks/use-toast';
 import type { Quote } from '@/types/quote';
-import { Loader2, Check, X } from 'lucide-react';
+import { Loader2, Check, X, AlertCircle } from 'lucide-react'; // Import AlertCircle
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { updateClientApproval } from '@/app/actions/estimateActions'; // Server action for updates
 import { Timestamp } from 'firebase/firestore'; // Import Timestamp
+import { db } from "@/lib/firebase/config"; // Import db from config
+import { doc, updateDoc } from 'firebase/firestore'; // Import doc and updateDoc
 
 
 interface ApprovalFormProps {
@@ -63,9 +65,9 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
     setIsLoading(true);
 
     try {
-        // Use the Server Action
+        // Use the Server Action instead of direct Firestore update from client
         const result = await updateClientApproval({
-            userId,
+            userId, // Need userId to construct the path in the server action
             estimateId,
             publicToken,
             approvalData: {
@@ -81,7 +83,7 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
             setSuccess(`Estimate successfully ${approvalStatus}! Thank you.`);
             toast({ title: 'Success', description: `Estimate ${approvalStatus}.` });
             // Optionally disable form or refresh page after success
-            // router.refresh(); // Refresh server component data
+            router.refresh(); // Refresh server component data
         } else {
             throw new Error(result.error || 'Failed to update estimate status.');
         }
@@ -96,13 +98,21 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
   };
 
   // Check the initial status passed from the parent server component
+  // Ensure currentApproval.approvedAt is handled correctly (Date object)
+  const approvedDateStr = currentApproval?.approvedAt instanceof Date
+     ? currentApproval.approvedAt.toLocaleDateString()
+     : currentApproval?.approvedAt?.toDate // Try converting from Timestamp if needed
+        ? currentApproval.approvedAt.toDate().toLocaleDateString()
+        : 'N/A';
+
+
   if (currentApproval?.status === 'approved') {
      return (
          <Alert variant="default" className="bg-green-50 border-green-200 text-green-800">
              <Check className="h-4 w-4" />
              <AlertTitle>Estimate Approved</AlertTitle>
              <AlertDescription>
-                This estimate was approved on {currentApproval.approvedAt instanceof Date ? currentApproval.approvedAt.toLocaleDateString() : 'N/A'} by {currentApproval.clientName}. Thank you!
+                This estimate was approved on {approvedDateStr} by {currentApproval.clientName || 'Client'}. Thank you!
              </AlertDescription>
          </Alert>
      );
@@ -113,7 +123,7 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
              <X className="h-4 w-4"/>
              <AlertTitle>Estimate Rejected</AlertTitle>
               <AlertDescription>
-                This estimate was rejected{currentApproval.approvedAt instanceof Date ? ` on ${currentApproval.approvedAt.toLocaleDateString()}` : ''} by {currentApproval.clientName}.
+                This estimate was rejected{approvedDateStr !== 'N/A' ? ` on ${approvedDateStr}` : ''} by {currentApproval.clientName || 'Client'}.
               </AlertDescription>
          </Alert>
      );
@@ -137,7 +147,7 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
 
       {error && (
         <Alert variant="destructive">
-            <X className="h-4 w-4"/>
+            <AlertCircle className="h-4 w-4"/>
             <AlertTitle>Error</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
         </Alert>
