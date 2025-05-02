@@ -28,6 +28,7 @@ import { useToast } from "@/hooks/use-toast"; // Import useToast
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card"; // Ensure Card components are imported
 import LanguageSwitcher from "@/components/language-switcher"; // Import LanguageSwitcher
 import { useTranslation } from 'react-i18next'; // Import useTranslation hook
+import { OfflineStatus } from "@/components/OfflineStatus"; // Import OfflineStatus
 
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -101,15 +102,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // --- Handle Unauthenticated User with useEffect ---
-  React.useEffect(() => {
-    // Only run the effect if loading is complete and there is no user
-    if (!loading && !user) {
-      console.log("User not authenticated, redirecting to login...");
-      router.push('/login');
-    }
-  }, [loading, user, router]); // Depend on loading, user, and router
-
   // --- Handle Loading State ---
   if (loading) {
     return (
@@ -142,14 +134,20 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                  </CardContent>
             </Card>
           </SidebarInset>
+          <OfflineStatus /> {/* Show status even while loading */}
         </SidebarProvider>
     );
   }
 
-  // --- Handle Unauthenticated User (Render minimal content or null while redirecting) ---
-  // If loading is done and there's still no user, the effect above will trigger redirection.
-  // Return null or a minimal loader here to avoid rendering protected content briefly.
-  if (!user) {
+  // --- Handle Unauthenticated User ---
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push('/login');
+    }
+  }, [loading, user, router]);
+
+  if (!loading && !user) {
+     // Render minimal content while redirecting
      return (
         <div className="flex items-center justify-center min-h-screen bg-secondary">
             <Card className="w-full max-w-md text-center">
@@ -163,13 +161,14 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                       <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
                  </CardContent>
             </Card>
+             <OfflineStatus /> {/* Show status */}
         </div>
-     ); // Return null to prevent rendering content before redirection
+     );
   }
 
 
   // --- Handle Unverified Email ---
-  if (!emailVerified) {
+  if (user && !emailVerified) {
     return (
         <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
             <Card className="w-full max-w-lg shadow-lg">
@@ -211,6 +210,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     </Button>
                 </CardFooter>
             </Card>
+             <OfflineStatus /> {/* Show status */}
         </div>
     );
   }
@@ -231,18 +231,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         </SidebarHeader>
         <SidebarContent className="p-2">
           <SidebarMenu>
-            {/* <SidebarMenuItem>
-              <SidebarMenuButton
-                asChild
-                isActive={pathname === "/"}
-                tooltip={t('dashboard')} // Use translation for tooltip
-              >
-                <Link href="/">
-                  <LayoutDashboard />
-                  <span>{t('dashboard')}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem> */}
              <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
@@ -292,7 +280,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
-             {/* Add other menu items as needed, using t() for labels and tooltips */}
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter className="p-2 items-center">
@@ -303,7 +290,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
              </Avatar>
             <div className="flex flex-col group-data-[collapsible=icon]:hidden">
                <span className="text-sm font-medium truncate">{user?.email}</span>
-               {/* Add user role display if available */}
              </div>
            </div>
            {/* Language Switcher inside the footer */}
@@ -324,7 +310,8 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         </div>
         {children}
       </SidebarInset>
+      {/* Add the OfflineStatus indicator */}
+      <OfflineStatus />
     </SidebarProvider>
   );
 }
-
