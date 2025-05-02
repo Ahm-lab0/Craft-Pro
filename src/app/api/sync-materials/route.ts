@@ -1,15 +1,16 @@
 // src/app/api/sync-materials/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { runMaterialSync } from '@/lib/genkit/flows/material-sync'; // Import the actual flow wrapper
-import type { MaterialSyncInput } from '@/lib/genkit/flows/material-sync'; // Import types
+// Import the NEW flow wrapper and its types
+import { runSyncMaterials } from '@/lib/genkit/flows/material-sync';
+import type { SyncMaterialsInput } from '@/lib/genkit/flows/material-sync';
 import { z } from 'zod';
 // Optional: Add authentication check if needed
 // import { getAuth } from '@clerk/nextjs/server';
 
+// Update schema to expect lat/lng
 const RequestBodySchema = z.object({
-  location: z.string().min(1, "Location is required."),
-  // Add material search term if you want to allow specific searches via API
-  // material: z.string().optional(),
+  lat: z.number().describe("Latitude for material sync."),
+  lng: z.number().describe("Longitude for material sync."),
 });
 
 export async function POST(req: NextRequest) {
@@ -23,26 +24,26 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
 
-    // Validate request body
+    // Validate request body against the new schema
     const validationResult = RequestBodySchema.safeParse(body);
     if (!validationResult.success) {
       return NextResponse.json(
-        { error: "Invalid request body.", details: validationResult.error.flatten() },
+        { error: "Invalid request body. Requires 'lat' and 'lng'.", details: validationResult.error.flatten() },
         { status: 400 }
       );
     }
 
-    const { location /*, material */ } = validationResult.data;
+    const { lat, lng } = validationResult.data;
 
-    // Prepare input for the flow
-    const flowInput: MaterialSyncInput = {
-      location: location,
-      // material: material, // Uncomment if material search is added
+    // Prepare input for the NEW flow
+    const flowInput: SyncMaterialsInput = {
+      lat: lat,
+      lng: lng,
     };
 
-    console.log(`API: Triggering material sync for location: ${location}`);
-    // Call the Genkit flow (ensure runMaterialSync is correctly implemented to call the flow)
-    const result = await runMaterialSync(flowInput);
+    console.log(`API: Triggering material sync for location: lat=${lat}, lng=${lng}`);
+    // Call the NEW Genkit flow wrapper
+    const result = await runSyncMaterials(flowInput);
     console.log(`API: Material sync flow completed with status: ${result.status}`);
 
     if (result.status !== 'sync_successful' && result.status !== 'completed_no_data') {
@@ -50,10 +51,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: result.status || 'Sync flow failed' }, { status: 500 });
     }
 
-    // Return success response
+    // Return success response based on the new flow's output
     return NextResponse.json({
-        message: `Material sync triggered successfully for ${location}.`,
-        syncedItems: result.syncedItems,
+        message: `Material sync triggered successfully for location (${lat}, ${lng}).`,
+        syncedCountries: result.syncedCountries, // Updated output field name
         status: result.status,
     });
 

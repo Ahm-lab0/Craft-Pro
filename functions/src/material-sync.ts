@@ -1,23 +1,29 @@
 // functions/src/material-sync.ts
 import * as functions from 'firebase-functions/v2';
 import { runFlow } from '@genkit-ai/flow/server'; // Use server import for flows in functions
-import { runMaterialSync } from '@/lib/genkit/flows/material-sync'; // Import the wrapper function
-import type { MaterialSyncInput } from '@/lib/genkit/flows/material-sync'; // Import types if needed for input
+// Import the NEW flow wrapper and its types
+import { runSyncMaterials } from '@/lib/genkit/flows/material-sync';
+import type { SyncMaterialsInput } from '@/lib/genkit/flows/material-sync';
+
+// Default coordinates for the scheduled sync (e.g., central US)
+// TODO: Consider making these configurable or fetching based on region
+const DEFAULT_LAT = 39.8283; // Example: Center of US
+const DEFAULT_LNG = -98.5795;
 
 // Define the scheduled function using functions/v2/scheduler
 export const scheduledMaterialSync = functions.scheduler
   // Define the schedule (e.g., every 24 hours at midnight UTC)
   .onSchedule('every 24 hours', async (event) => {
-    console.log(`[Scheduler] Triggering material sync for location: US. Event ID: ${event.jobName}`);
+    console.log(`[Scheduler] Triggering material sync for default location: lat=${DEFAULT_LAT}, lng=${DEFAULT_LNG}. Event ID: ${event.jobName}`);
     try {
-      // Prepare the input for the flow
-      const input: MaterialSyncInput = {
-        location: 'US', // Default location, consider making this configurable
-        // material: 'Optional search term' // Optional: Add if needed
+      // Prepare the input for the NEW flow using default coordinates
+      const input: SyncMaterialsInput = {
+        lat: DEFAULT_LAT,
+        lng: DEFAULT_LNG,
       };
 
-      // Invoke the Genkit flow using the exported wrapper function
-      const result = await runMaterialSync(input);
+      // Invoke the NEW Genkit flow wrapper
+      const result = await runSyncMaterials(input);
       console.log('[Scheduler] Material sync flow completed successfully:', result);
       return null; // Indicate successful completion to Cloud Functions
 

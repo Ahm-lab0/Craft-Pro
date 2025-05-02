@@ -1,90 +1,62 @@
-
 'use server';
 /**
- * @fileOverview Defines a Genkit flow to sync material data from the 1build API to Firestore.
+ * @fileOverview Defines a Genkit flow to sync material data from the 2050 Materials API to Firestore based on coordinates.
  *
- * - materialSyncFlow - The main Genkit flow function.
- * - MaterialSyncInputSchema - Input schema for the flow.
- * - MaterialSyncOutputSchema - Output schema for the flow.
+ * - syncMaterialsFlow - The main Genkit flow function.
+ * - SyncMaterialsInputSchema - Input schema for the flow (lat/lng).
+ * - SyncMaterialsOutputSchema - Output schema for the flow.
  */
 
 import { ai } from '@/ai/ai-instance'; // Use the central AI instance
 import { z } from 'zod';
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Use server admin SDK
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { GraphQLClient, gql } from 'graphql-request'; // Import gql for query definition
 
 // --- Input and Output Schemas ---
-const MaterialSyncInputSchema = z.object({
-    material: z.string().optional().describe("Optional search term for materials. Defaults to 'construction materials'."),
-    location: z.string().min(1, "Location is required.").describe("The location (e.g., city, state, postal code) for pricing data."),
+const SyncMaterialsInputSchema = z.object({
+    lat: z.number().describe("Latitude for the location."),
+    lng: z.number().describe("Longitude for the location."),
 });
-export type MaterialSyncInput = z.infer<typeof MaterialSyncInputSchema>;
+// Export the input type
+export type SyncMaterialsInput = z.infer<typeof SyncMaterialsInputSchema>;
 
-const MaterialSyncOutputSchema = z.object({
-    syncedItems: z.number().int().describe("The number of material items synced to Firestore."),
+const SyncMaterialsOutputSchema = z.object({
+    syncedCountries: z.number().int().describe("The number of countries for which data was processed (Note: depends on API response structure)."),
     status: z.string().describe("Completion status of the sync flow."),
 });
-export type MaterialSyncOutput = z.infer<typeof MaterialSyncOutputSchema>;
+// Export the output type
+export type SyncMaterialsOutput = z.infer<typeof SyncMaterialsOutputSchema>;
 
 
-// --- GraphQL Client Setup ---
-const oneBuildApiKey = process.env.ONEBUILD_API_KEY; // Use non-public env var name
-const graphqlEndpoint = 'https://gateway-external.1build.com/';
+// --- 2050 Materials API Key ---
+const apiKey2050 = process.env['2050_MATERIALS_API_KEY']; // Use correct env var name
 
-if (!oneBuildApiKey) {
-    console.error('CRITICAL: ONEBUILD_API_KEY environment variable is not set. Material sync flow will fail.');
+if (!apiKey2050) {
+    console.error('CRITICAL: 2050_MATERIALS_API_KEY environment variable is not set. Material sync flow will fail.');
     // Optionally throw an error during server startup if the key is absolutely essential
-    // throw new Error('ONEBUILD_API_KEY is not configured.');
+    // throw new Error('2050_MATERIALS_API_KEY is not configured.');
 }
 
-const client = new GraphQLClient(graphqlEndpoint, {
-  headers: {
-    // Conditionally add header only if key exists
-    ...(oneBuildApiKey && { '1build-api-key': oneBuildApiKey }),
-  }
-});
-
-// --- GraphQL Query ---
-// Use gql tag for syntax highlighting and potential future tooling
-const materialQuery = gql`
-  query GetMaterialSources($search: String!, $location: String!) {
-    sources(input: {
-      searchTerm: $search
-      location: $location
-      first: 50 # Fetch up to 50 items per request
-    }) {
-      nodes {
-        id
-        name
-        calculatedUnitRateUsdCents
-        materialRateUsdCents
-        laborRateUsdCents
-        # Add any other fields you need from the 1build API
-      }
-    }
-  }
-`;
-
 // --- Genkit Flow Definition ---
-const materialSyncInternalFlow = ai.defineFlow<
-    typeof MaterialSyncInputSchema,
-    typeof MaterialSyncOutputSchema
+// Keep internal flow private
+const syncMaterialsInternalFlow = ai.defineFlow<
+    typeof SyncMaterialsInputSchema,
+    typeof SyncMaterialsOutputSchema
 >(
     {
-        name: 'materialSyncFlow', // Name used by runFlow
-        inputSchema: MaterialSyncInputSchema,
-        outputSchema: MaterialSyncOutputSchema,
-        description: "Fetches material data from 1build API based on search and location, then syncs results to Firestore 'materialCache'.",
+        name: 'syncMaterialsFlow', // Rename flow if desired, using 'syncMaterialsFlow' for now
+        inputSchema: SyncMaterialsInputSchema,
+        outputSchema: SyncMaterialsOutputSchema,
+        description: "Fetches material data from 2050 Materials API based on lat/lng, then syncs results to Firestore 'materialCache'.",
     },
     async (input) => {
-        console.log(`[Material Sync Flow] Starting sync for location: ${input.location}, search: ${input.material || 'default'}`);
+        console.log(`[Material Sync Flow (2050)] Starting sync for location: lat=${input.lat}, lng=${input.lng}`);
 
         // Check if API key is configured before proceeding
-        if (!oneBuildApiKey) {
-            const errorMsg = '1build API key is not configured. Cannot sync materials.';
-            console.error(`[Material Sync Flow] Error: ${errorMsg}`);
-            return { syncedItems: 0, status: `failed: ${errorMsg}` };
+        if (!apiKey2050) {
+            const errorMsg = '2050 Materials API key is not configured. Cannot sync materials.';
+            console.error(`[Material Sync Flow (2050)] Error: ${errorMsg}`);
+            return { syncedCountries: 0, status: `failed: ${errorMsg}` };
         }
 
         try {
@@ -92,80 +64,83 @@ const materialSyncInternalFlow = ai.defineFlow<
             const db = getFirestore(adminApp);
             const materialsRef = db.collection('materialCache'); // Target collection
 
-            const variables = {
-                search: input.material || 'construction materials', // Default search term
-                location: input.location,
-            };
+            const apiUrl = `https://api.2050-materials.com/v1/products?lat=${input.lat}&lon=${input.lng}`; // Use lon for longitude
+            console.log(`[Material Sync Flow (2050)] Fetching from API: ${apiUrl}`);
 
-            console.log(`[Material Sync Flow] Sending GraphQL request to ${graphqlEndpoint}...`);
-            // Type the response expected from the GraphQL query
-            interface MaterialNode {
-                id: string;
-                name: string;
-                calculatedUnitRateUsdCents: number | null;
-                materialRateUsdCents: number | null;
-                laborRateUsdCents: number | null;
-            }
-            interface QueryResponse {
-                sources: {
-                    nodes: MaterialNode[];
-                };
-            }
-
-            const data = await client.request<QueryResponse>(materialQuery, variables);
-
-            if (!data?.sources?.nodes) {
-                 console.warn('[Material Sync Flow] No material nodes found in the API response.');
-                 return { syncedItems: 0, status: 'completed_no_data' };
-            }
-
-            const nodesToSync = data.sources.nodes;
-            console.log(`[Material Sync Flow] Received ${nodesToSync.length} material items from API.`);
-
-            // Use Firestore batch write for efficiency
-            const batch = db.batch();
-            let validItemsCount = 0;
-
-            nodesToSync.forEach((node) => {
-                // Basic validation: Ensure node has an ID
-                if (!node || !node.id) {
-                    console.warn('[Material Sync Flow] Skipping item due to missing ID:', node);
-                    return;
-                }
-                const docRef = materialsRef.doc(node.id); // Use 1build ID as Firestore doc ID
-                batch.set(docRef, {
-                    ...node,
-                    lastUpdated: Timestamp.now(), // Use Firestore server timestamp
-                    syncLocation: input.location, // Store the location context of this data
-                }, { merge: true }); // Merge to update existing docs or create new ones
-                validItemsCount++;
+            const res = await fetch(apiUrl, {
+                headers: { Authorization: `Bearer ${apiKey2050}` }
             });
 
-            if (validItemsCount > 0) {
-                 await batch.commit();
-                 console.log(`[Material Sync Flow] Batch commit successful. Synced ${validItemsCount} items to Firestore.`);
-            } else {
-                 console.log('[Material Sync Flow] No valid items to commit to Firestore.');
+            if (!res.ok) {
+                const errorText = await res.text();
+                console.error(`[Material Sync Flow (2050)] API Error (${res.status}): ${errorText}`);
+                throw new Error(`2050 Materials API request failed with status ${res.status}`);
             }
 
+            const data = await res.json();
 
-            return { syncedItems: validItemsCount, status: 'sync_successful' };
+            // --- Firestore Update Logic ---
+            // WARNING: The provided logic overwrites a single document per country based on the API response structure.
+            // This might not be ideal if you want individual material documents.
+            // Review the 'data.products' structure from the 2050 API to ensure this logic is correct.
+            // Assuming data.products is an array where each product has a country and materials array.
+
+            if (!data || !Array.isArray(data.products) || data.products.length === 0) {
+                console.log('[Material Sync Flow (2050)] No products found in API response for the location.');
+                return { syncedCountries: 0, status: 'completed_no_data' };
+            }
+
+            const batch = db.batch();
+            let processedCountriesCount = 0;
+
+            data.products.forEach((product: any) => {
+                 // Validate product structure (basic example)
+                 if (!product.country || !Array.isArray(product.materials)) {
+                    console.warn('[Material Sync Flow (2050)] Skipping product due to missing country or materials array:', product);
+                    return;
+                 }
+
+                const countryCode = product.country; // Assuming 'country' field exists
+                const ref = materialsRef.doc(countryCode); // Use country code as doc ID
+
+                console.log(`[Material Sync Flow (2050)] Preparing to update/set document for country: ${countryCode}`);
+                // This replaces the entire 'items' array for the country document
+                batch.set(ref, {
+                    items: product.materials, // Assuming product.materials is the array of material objects
+                    updatedAt: Timestamp.now(), // Use Firestore server timestamp
+                    sourceApi: '2050 Materials', // Add source info
+                    sourceLat: input.lat, // Store the coords used for this sync
+                    sourceLng: input.lng,
+                }, { merge: true }); // Merge ensures updatedAt is updated if doc exists
+
+                processedCountriesCount++;
+            });
+
+            if (processedCountriesCount > 0) {
+                await batch.commit();
+                console.log(`[Material Sync Flow (2050)] Batch commit successful. Processed data for ${processedCountriesCount} countries.`);
+            } else {
+                 console.log('[Material Sync Flow (2050)] No valid products to commit to Firestore.');
+            }
+
+            return { syncedCountries: processedCountriesCount, status: 'sync_successful' };
 
         } catch (error: any) {
-             console.error('[Material Sync Flow] Error during sync process:', error);
-             // Log specific GraphQL errors if available
-             if (error.response?.errors) {
-                 console.error('[Material Sync Flow] GraphQL Errors:', JSON.stringify(error.response.errors, null, 2));
-             }
-             return { syncedItems: 0, status: `failed: ${error.message || 'Unknown error'}` };
+             console.error('[Material Sync Flow (2050)] Error during sync process:', error);
+             return { syncedCountries: 0, status: `failed: ${error.message || 'Unknown error'}` };
         }
     }
 );
 
 /**
- * Exported async function wrapper for the materialSyncFlow.
+ * Exported async function wrapper for the syncMaterialsFlow.
+ * Use this function to invoke the flow.
  */
-export async function runMaterialSync(input: MaterialSyncInput): Promise<MaterialSyncOutput> {
-    // Call the internal flow definition
-    return materialSyncInternalFlow(input);
+export async function runSyncMaterials(input: SyncMaterialsInput): Promise<SyncMaterialsOutput> {
+    return syncMaterialsInternalFlow(input);
 }
+
+// Remove the old runMaterialSync function if it's no longer needed or update its callers.
+// For now, keeping the old export commented out for reference if needed during refactoring.
+// export async function runMaterialSync(input: MaterialSyncInput): Promise<MaterialSyncOutput> { ... }
+// export type { MaterialSyncInput, MaterialSyncOutput } from './material-sync-old'; // If types were different

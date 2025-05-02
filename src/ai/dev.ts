@@ -5,7 +5,8 @@ import '@/ai/flows/extract-items-from-text.ts'; // Text extraction flow
 import '@/ai/flows/process-estimate-image.ts'; // Image processing flow
 import '@/ai/flows/autoFollowUpReminderFlow.ts'; // Import the reminder flow
 import '@/ai/flows/generateMonthlyReportFlow.ts'; // Import the report flow
-import '@/lib/genkit/flows/material-sync.ts'; // Import the new material sync flow
+// Updated import for the material sync flow
+import '@/lib/genkit/flows/material-sync.ts'; // Import the new material sync flow (syncMaterialsFlow)
 
 
 // Import schedulers so they are registered with the dev server/deployment

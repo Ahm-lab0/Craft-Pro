@@ -4,48 +4,81 @@ import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/dashboard/dashboard-layout'; // Import layout
 import { Input } from '@/components/ui/input'; // Import Input
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'; // Import Card
-import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'; // Import Alert
-import { AlertCircle, Search, Loader2 } from 'lucide-react'; // Import icons
 import { MaterialSearch } from '@/components/material-search'; // Import the material search component
 import { Button } from '@/components/ui/button'; // Import Button
 import { useToast } from '@/hooks/use-toast'; // Import useToast
-import { runFlow } from '@genkit-ai/next/client'; // Import client-side runFlow
-// Note: Direct import of flows with 'use server' might not work client-side.
-// If materialSyncFlow is server-only, it needs an API route wrapper.
-// Assuming a client-callable version or placeholder for now.
-// import { materialSyncFlow } from '@/lib/genkit/flows/material-sync'; // This import might fail if flow is server-only
+import { runFlow } from '@genkit-ai/next/client'; // Import client-side runFlow (IF the flow is client-callable)
+import { useGeoLocation } from '@/hooks/useGeoLocation'; // Import geolocation hook
+import { Loader2, Search } from 'lucide-react'; // Import icons
+
+// --- IMPORTANT ---
+// Calling the syncMaterialsFlow directly from the client might not be ideal
+// because it uses the Admin SDK and might expose sensitive logic or API keys.
+// The recommended approach is to call the `/api/sync-materials` route,
+// which handles the flow execution server-side.
+
+// import { syncMaterialsFlow } from '@/lib/genkit/flows/material-sync'; // Direct import might not work/be secure
 
 
 export default function NewEstimate() {
-  const [location, setLocation] = useState('US'); // Default location
+  // Use the geolocation hook to get user's location
+  const { lat, lng, country, city, loading: geoLoading, error: geoError } = useGeoLocation();
+  const [displayLocation, setDisplayLocation] = useState('Loading location...'); // For display
+
   const [syncLoading, setSyncLoading] = useState(false);
   const { toast } = useToast();
 
-   // --- Placeholder Function for Triggering Sync ---
-   // In a real app, calling a server-only Genkit flow directly from the client isn't possible.
-   // You'd typically create an API route (e.g., /api/sync-materials) that calls the flow server-side.
+  // Update display location when geo data is available
+  useEffect(() => {
+    if (geoLoading) {
+        setDisplayLocation('Detecting location...');
+    } else if (geoError) {
+        setDisplayLocation(`Error: ${geoError}`);
+    } else if (city && country) {
+        setDisplayLocation(`${city}, ${country}`);
+    } else if (country) {
+        setDisplayLocation(country);
+    } else if (lat && lng) {
+        setDisplayLocation(`Lat: ${lat.toFixed(2)}, Lng: ${lng.toFixed(2)}`);
+    } else {
+        setDisplayLocation('Location unavailable');
+    }
+  }, [lat, lng, country, city, geoLoading, geoError]);
+
+
    const handleRefreshPrices = async () => {
+        // Ensure we have coordinates before attempting sync
+        if (geoLoading || geoError || lat === null || lng === null) {
+            toast({
+                title: "Location Unavailable",
+                description: "Cannot refresh prices without your current location.",
+                variant: "destructive",
+            });
+            return;
+        }
+
         setSyncLoading(true);
-        toast({ title: "Sync Started", description: `Requesting price refresh for location: ${location}...` });
+        toast({ title: "Sync Started", description: `Requesting price refresh for your location...` });
         try {
-             // --- METHOD 1: Call API Route (Recommended) ---
-             const response = await fetch('/api/sync-materials', { // Example API route
+             // Call the API route (Recommended)
+             const response = await fetch('/api/sync-materials', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ location }),
+                // Send lat/lng in the request body
+                body: JSON.stringify({ lat, lng }),
              });
              const result = await response.json();
              if (!response.ok) {
                  throw new Error(result.error || 'Sync request failed');
              }
-             toast({ title: "Sync Successful", description: `Refreshed ${result.syncedItems || 0} items for ${location}.` });
+             // Update toast message based on the new flow's output
+             toast({ title: "Sync Successful", description: `Refreshed data for ${result.syncedCountries || 0} countries based on your location.` });
 
-            // --- METHOD 2: Direct Client Flow Call (Requires flow to be client-callable - less common/secure for this use case) ---
+            // --- Direct Client Flow Call (Alternative - Less Secure) ---
             /*
-            // Ensure materialSyncFlow is correctly imported and is client-callable
-             const result = await runFlow(materialSyncFlow, { location }); // Pass location input
-             toast({ title: "Sync Successful", description: `Refreshed ${result.syncedItems || 0} items for ${location}.` });
+            // Ensure syncMaterialsFlow is client-callable and secure
+            const result = await runFlow(syncMaterialsFlow, { lat, lng }); // Pass lat/lng input
+            toast({ title: "Sync Successful", description: `Refreshed ${result.syncedCountries || 0} countries.` });
             */
 
         } catch (error: any) {
@@ -59,7 +92,6 @@ export default function NewEstimate() {
             setSyncLoading(false);
         }
    };
-   // --- End Placeholder ---
 
 
   return (
@@ -71,28 +103,24 @@ export default function NewEstimate() {
         <Card className="w-full max-w-2xl mx-auto">
           <CardHeader>
              <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-primary"/> Material Pricing Lookup</CardTitle>
-             <CardDescription>Search for cached material prices by location.</CardDescription>
+             <CardDescription>
+                Showing cached prices for: <span className="font-medium">{displayLocation}</span>. Refresh to update based on your current location.
+             </CardDescription>
+             {geoError && <p className="text-xs text-destructive mt-1">{geoError}</p>}
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-end gap-2">
-               <div className="flex-grow">
-                 <label htmlFor="location-input" className="block text-sm font-medium text-muted-foreground mb-1">Location</label>
-                 <Input
-                   id="location-input"
-                   placeholder="Enter location (e.g., US, CA-ON)"
-                   value={location}
-                   onChange={(e) => setLocation(e.target.value)}
-                   className="bg-background w-full sm:w-40" // Adjust width
-                 />
-               </div>
-               {/* Button to trigger sync */}
-               <Button onClick={handleRefreshPrices} disabled={syncLoading || !location.trim()}>
-                    {syncLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    {syncLoading ? "Refreshing..." : "Refresh Local Prices"}
-                </Button>
-            </div>
-            {/* Pass the dynamic location to MaterialSearch */}
-            <MaterialSearch location={location} />
+            {/* Pass the determined country code (or a default) to MaterialSearch */}
+            {/* MaterialSearch currently queries based on location string (e.g., 'US').
+                Adjust MaterialSearch or the data structure if you want to query directly by lat/lng. */}
+            <MaterialSearch location={country || 'US'} />
+            <Button
+                onClick={handleRefreshPrices}
+                disabled={syncLoading || geoLoading || geoError || lat === null || lng === null}
+                className="w-full sm:w-auto"
+            >
+                {syncLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {syncLoading ? "Refreshing..." : "Refresh Prices for My Location"}
+            </Button>
           </CardContent>
         </Card>
 
