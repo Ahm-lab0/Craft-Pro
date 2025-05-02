@@ -4,26 +4,18 @@
 import { useState, useEffect } from 'react';
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
 import { EstimateCard } from "@/components/estimates/estimate-card";
-import type { Quote } from '@/types/quote';
+import type { Quote } from '@/types/quote'; // Import the potentially updated Quote type
 import { Button } from '@/components/ui/button';
 import { PlusCircle, RefreshCw, Database, WifiOff } from 'lucide-react'; // Added Database, WifiOff icons
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card components
 import { db } from '@/lib/firebase/config'; // Import Firestore instance
-import { collection, getDocs, query, orderBy, enableNetwork, disableNetwork } from 'firebase/firestore'; // Import Firestore functions
+import { collection, getDocs, query, orderBy } from 'firebase/firestore'; // Import Firestore functions
 import { useAuthContext } from '@/contexts/auth-context'; // Import auth context
 import { useToast } from "@/hooks/use-toast";
 import { callGenerateClientAcceptancePage } from '@/ai/client'; // Import GenAI client
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert
 
-
-// Placeholder quotes (kept as fallback, but should not be primary display)
-const placeholderQuotes: Quote[] = [
-  { id: '1', clientName: 'Alice Johnson', description: 'Kitchen remodel - cabinets, countertop, backsplash.', total: 15000, status: 'sent', createdAt: new Date(2023, 10, 15) },
-  { id: '2', clientName: 'Bob Williams', description: 'Bathroom renovation - new shower, vanity, flooring.', total: 8500, status: 'accepted', createdAt: new Date(2023, 10, 20) },
-  // { id: '3', clientName: 'Charlie Brown', description: 'Deck construction - 12x16 composite deck.', total: 12000, status: 'draft', createdAt: new Date(2023, 11, 1) },
-  // { id: '4', clientName: 'Diana Prince', description: 'Roof replacement - architectural shingles.', total: 18000, status: 'rejected', createdAt: new Date(2023, 9, 5) },
-];
 
 export default function EstimatesPage() {
   // --- Restore Real Authentication ---
@@ -58,23 +50,46 @@ export default function EstimatesPage() {
     console.log(`Fetching quotes for user: ${user.uid}`);
     setLoadingQuotes(true);
     try {
-       // TODO: Implement offline handling with Hive/local storage as primary source
-       // For now, directly fetches from Firestore with offline persistence enabled by default
+       // Firestore offline persistence is enabled by default in config.ts
 
       const quotesCol = collection(db, 'users', user.uid, 'estimates'); // User-specific collection
       const q = query(quotesCol, orderBy('createdAt', 'desc'));
       const quoteSnapshot = await getDocs(q);
+
       const quotesList = quoteSnapshot.docs.map(doc => {
           const data = doc.data();
+          // Convert Firestore Timestamps in clientApproval to Date objects if they exist
+          let approvedAtDate: Date | null = null;
+          if (data.clientApproval?.approvedAt?.toDate) {
+              approvedAtDate = data.clientApproval.approvedAt.toDate();
+          } else if (data.clientApproval?.approvedAt instanceof Date) {
+              approvedAtDate = data.clientApproval.approvedAt; // Already a Date
+          }
+
+          // Map to the Quote type, including new fields with defaults
           return {
             id: doc.id,
             clientName: data.clientName || 'N/A',
             description: data.description || '',
             total: data.total || 0,
             status: data.status || 'draft',
-            // Ensure createdAt exists and is a Timestamp before calling toDate()
             createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
-          } as Quote;
+            items: data.items || [], // Include items if they exist
+            clientApproval: data.clientApproval ? {
+                status: data.clientApproval.status || 'pending',
+                approvedAt: approvedAtDate, // Use converted Date
+                clientName: data.clientApproval.clientName || '',
+                clientComment: data.clientApproval.clientComment || null,
+                clientSignatureUrl: data.clientApproval.clientSignatureUrl || null,
+            } : { // Default structure if clientApproval doesn't exist
+                status: 'pending',
+                approvedAt: null,
+                clientName: '',
+                clientComment: null,
+                clientSignatureUrl: null,
+            },
+            publicToken: data.publicToken || undefined,
+          } as Quote; // Ensure casting to Quote type
       });
       setQuotes(quotesList);
       console.log(`Fetched ${quotesList.length} quotes.`);
@@ -93,7 +108,6 @@ export default function EstimatesPage() {
         description: `Could not load estimates: ${error.message}. Displaying placeholders if available.`,
         variant: "destructive",
       });
-      // setQuotes(placeholderQuotes); // Fallback to placeholders only if absolutely necessary
     } finally {
       setLoadingQuotes(false);
       setInitialFetchDone(true); // Mark initial fetch as complete
@@ -105,7 +119,20 @@ export default function EstimatesPage() {
     setGeneratingQRQuoteId(quoteId);
     setQrCodes(prev => ({ ...prev, [quoteId]: undefined })); // Reset previous QR if any
     try {
-      const result = await callGenerateClientAcceptancePage({ quoteId });
+      // Find the specific quote to get its public token for the QR link
+      // This assumes the token is needed to *generate* the link via the flow.
+      // Adjust if the flow only needs the quoteId.
+      const quote = quotes.find(q => q.id === quoteId);
+      if (!quote?.publicToken) {
+          // Optionally generate token here if missing, or rely on creation logic
+          console.warn(`Quote ${quoteId} missing public token for QR generation.`);
+          // For now, proceed assuming the flow handles it or doesn't need it.
+      }
+
+      // Pass necessary data to the flow. If the flow only needs quoteId, simplify this.
+      // The current client call only passes quoteId. Ensure the flow is designed accordingly.
+      const result = await callGenerateClientAcceptancePage({ quoteId }); // Pass quoteId
+
       if (result.acceptancePageUrl) {
         setQrCodes(prev => ({ ...prev, [quoteId]: result.acceptancePageUrl }));
          toast({
@@ -115,11 +142,11 @@ export default function EstimatesPage() {
       } else {
          throw new Error("No QR code URL returned.");
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error generating QR code:", error);
       toast({
         title: "QR Generation Failed",
-        description: `Could not generate QR code for quote ${quoteId}. Ensure the quote ID exists and Genkit is running.`,
+        description: error.message || `Could not generate QR code for quote ${quoteId}. Ensure the quote ID exists and Genkit is running.`,
         variant: "destructive",
       });
        setQrCodes(prev => ({ ...prev, [quoteId]: null })); // Indicate failure
@@ -151,7 +178,6 @@ export default function EstimatesPage() {
     const handleOffline = () => {
        setIsOnline(false);
        toast({ title: "Offline Mode Active", description: "Network connection lost. Using cached data.", variant: "default" });
-       // Data is already cached by Firestore offline persistence
     };
 
     window.addEventListener('online', handleOnline);
@@ -161,7 +187,6 @@ export default function EstimatesPage() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-    // Rerun effect when user, emailVerified, or loadingAuth status changes
   }, [user, emailVerified, loadingAuth]);
 
 
@@ -230,8 +255,6 @@ export default function EstimatesPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-muted-foreground mb-4">Please log in to view your estimates.</p>
-                {/* Optionally add a login button, though layout should handle it */}
-                {/* <Button onClick={() => router.push('/login')}>Login</Button> */}
               </CardContent>
             </Card>
       ) : initialFetchDone && quotes.length === 0 ? (
@@ -264,4 +287,3 @@ export default function EstimatesPage() {
     </DashboardLayout>
   );
 }
-

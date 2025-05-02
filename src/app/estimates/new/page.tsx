@@ -1,37 +1,111 @@
 
 // src/app/estimates/new/page.tsx
-'use client'; // Add 'use client' directive because we are using useState
+'use client';
 
 import { useState } from "react";
 import { EstimateTemplateList } from "@/components/estimate-template-list";
 import { EstimateTemplateForm } from "@/components/estimate-template-form";
-import { DashboardLayout } from "@/components/dashboard/dashboard-layout"; // Import DashboardLayout
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"; // Import Card components
-import { Separator } from "@/components/ui/separator"; // Import Separator
-
-// Define a more specific type for items if possible, otherwise use 'any'
+import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 // Assuming EstimateItem type is defined elsewhere, e.g., in types/estimate-types.ts
-import type { EstimateItem } from '@/types/estimate-types';
-
+import type { EstimateItem } from '@/types/estimate-types'; // Import EstimateItem type
+// Import Quote type for context (though we're primarily dealing with items here)
+import type { Quote } from '@/types/quote';
+import { Button } from "@/components/ui/button"; // Import Button
+import { db, auth } from "@/lib/firebase/config"; // Import Firebase config
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore'; // Import Firestore functions
+import { useToast } from "@/hooks/use-toast"; // Import useToast
+import { generatePublicToken } from "@/lib/utils"; // Import token generator
+import { useRouter } from 'next/navigation'; // Import router for redirection
 
 export default function NewEstimatePage() {
-  // Use a more specific type if available, fallback to any[]
-  const [items, setItems] = useState<EstimateItem[]>([]);
+  const [items, setItems] = useState<EstimateItem[]>([]); // Use EstimateItem type
+  const [clientName, setClientName] = useState(''); // State for client name
+  const [estimateDescription, setEstimateDescription] = useState(''); // State for estimate description
+  const [saving, setSaving] = useState(false); // State for loading indicator
+  const { toast } = useToast();
+  const router = useRouter();
 
-  // Function to handle refreshing the template list (placeholder)
   const handleTemplateSaved = () => {
     console.log("Template saved, consider refreshing the list if needed.");
-    // In a real app, you might trigger a re-fetch or update the state managing the list
+    // Refresh logic would go here if the list component doesn't auto-update
   };
 
-  // Function to handle template selection and update the main form items
   const handleTemplateSelected = (templateItems: EstimateItem[]) => {
      console.log("Template selected, updating items:", templateItems);
-     // You might want to merge or replace existing items based on requirements
-     // For now, it replaces the current items
-     setItems(templateItems);
-     // TODO: Populate the main estimate form fields with these items
+     // Add unique IDs if the template items don't have them
+     const itemsWithIds = templateItems.map((item, index) => ({
+         ...item,
+         id: item.id || `tpl-item-${Date.now()}-${index}`, // Ensure unique ID
+     }));
+     setItems(itemsWithIds);
+     toast({ title: "Template Applied", description: `${itemsWithIds.length} items loaded.` });
   };
+
+  // Function to handle saving the entire new estimate
+  const saveEstimate = async () => {
+     const user = auth?.currentUser;
+     if (!user) {
+         toast({ title: "Authentication Error", description: "You must be logged in to save estimates.", variant: "destructive" });
+         return;
+     }
+     if (!db) {
+         toast({ title: "Database Error", description: "Cannot connect to the database.", variant: "destructive" });
+         return;
+     }
+     if (!clientName.trim() || !estimateDescription.trim()) {
+         toast({ title: "Input Required", description: "Please enter a client name and description.", variant: "destructive" });
+         return;
+     }
+     if (items.length === 0) {
+          toast({ title: "Input Required", description: "Please add at least one line item to the estimate.", variant: "destructive" });
+          return;
+     }
+
+     setSaving(true);
+     try {
+        // Calculate total from items
+        const total = items.reduce((sum, item) => sum + (item.total ?? 0), 0);
+
+        // Prepare the new estimate data according to the Quote type
+        const newEstimateData: Omit<Quote, 'id' | 'createdAt'> = {
+            clientName: clientName.trim(),
+            description: estimateDescription.trim(),
+            items: items,
+            total: total,
+            status: 'draft', // Default status
+            // Initialize clientApproval and publicToken
+            clientApproval: {
+                status: 'pending',
+                approvedAt: null,
+                clientName: '', // Client who approves fills this later
+                clientComment: null,
+                clientSignatureUrl: null,
+            },
+            publicToken: generatePublicToken(), // Generate a unique token
+            // createdAt will be set by Firestore serverTimestamp
+        };
+
+        const estimatesColRef = collection(db, `users/${user.uid}/estimates`);
+        const docRef = await addDoc(estimatesColRef, {
+            ...newEstimateData,
+            createdAt: serverTimestamp() // Use server timestamp for creation date
+        });
+
+        toast({ title: "Estimate Saved", description: `New estimate created with ID: ${docRef.id}` });
+        // Optionally redirect to the estimates list or the new estimate's detail page
+        router.push('/estimates');
+
+     } catch (error: any) {
+        console.error("Error saving estimate:", error);
+        toast({ title: "Save Failed", description: `Could not save the estimate: ${error.message}`, variant: "destructive" });
+     } finally {
+        setSaving(false);
+     }
+  };
+
+  // TODO: Add functions to add/remove/edit items directly in the main form
 
   return (
     <DashboardLayout>
@@ -39,30 +113,68 @@ export default function NewEstimatePage() {
         <h1 className="text-3xl font-bold mb-6 text-primary">Create New Estimate</h1>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column: Main Estimate Form (Placeholder for now) */}
+          {/* Left Column: Main Estimate Form */}
           <div className="lg:col-span-2">
              <Card>
                 <CardHeader>
                     <CardTitle>Estimate Details</CardTitle>
                     <CardDescription>Fill in the details for the new estimate.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                    {/* TODO: Build the main estimate form here */}
-                    <p className="text-muted-foreground mb-4">Main estimate form area.</p>
+                <CardContent className="space-y-4">
+                     {/* Client Info */}
+                    <div>
+                        <label htmlFor="clientName" className="block text-sm font-medium text-gray-700 mb-1">Client Name</label>
+                        <Input
+                            id="clientName"
+                            value={clientName}
+                            onChange={(e) => setClientName(e.target.value)}
+                            placeholder="Enter client's name"
+                            disabled={saving}
+                        />
+                    </div>
+                    <div>
+                         <label htmlFor="estimateDescription" className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                        <Textarea
+                            id="estimateDescription"
+                            value={estimateDescription}
+                            onChange={(e) => setEstimateDescription(e.target.value)}
+                            placeholder="Brief description of the job or estimate"
+                            disabled={saving}
+                            rows={3}
+                        />
+                    </div>
 
-                    {/* Display items from selected template */}
-                    {items.length > 0 && (
-                        <div className="mt-6 border-t pt-4">
-                            <h3 className="font-semibold mb-2">Selected Items:</h3>
-                            <ul className="list-disc pl-5 space-y-1 text-sm">
-                                {items.map((item, index) => (
-                                    <li key={item.id || index}>
-                                        {item.description} - Qty: {item.quantity ?? 'N/A'}, Unit Price: ${item.unitCost?.toFixed(2) ?? 'N/A'}
-                                     </li>
-                                ))}
-                            </ul>
+                    {/* Item List Section */}
+                    <Separator />
+                     <h3 className="text-lg font-semibold">Line Items</h3>
+                     {items.length === 0 ? (
+                         <p className="text-muted-foreground text-sm">No items added yet. Use a template or add items manually.</p>
+                     ) : (
+                        <div className="space-y-2">
+                            {items.map((item, index) => (
+                                <div key={item.id || index} className="flex items-center gap-2 border p-2 rounded-md">
+                                    <span className="flex-grow truncate text-sm">{item.description}</span>
+                                    <span className="text-xs text-muted-foreground">Qty: {item.quantity ?? '-'}</span>
+                                    <span className="text-xs text-muted-foreground">Cost: ${item.unitCost?.toFixed(2) ?? '-'}</span>
+                                    <span className="text-sm font-medium">Total: ${item.total?.toFixed(2) ?? '-'}</span>
+                                     {/* TODO: Add Edit/Remove buttons per item */}
+                                </div>
+                            ))}
+                             <p className="text-right font-bold text-lg mt-4">
+                                Grand Total: ${items.reduce((sum, item) => sum + (item.total ?? 0), 0).toFixed(2)}
+                             </p>
                         </div>
-                    )}
+                     )}
+                     {/* TODO: Add Button to manually add a new item line */}
+
+
+                    {/* Save Button */}
+                     <Separator />
+                     <div className="flex justify-end mt-4">
+                        <Button onClick={saveEstimate} disabled={saving || items.length === 0 || !clientName.trim() || !estimateDescription.trim()}>
+                            {saving ? 'Saving...' : 'Save Estimate'}
+                         </Button>
+                     </div>
                 </CardContent>
             </Card>
           </div>
@@ -87,7 +199,6 @@ export default function NewEstimatePage() {
                      <CardDescription>Save the current items as a new template.</CardDescription>
                  </CardHeader>
                  <CardContent>
-                    {/* Pass handleTemplateSaved or a function to trigger list refresh */}
                     <EstimateTemplateForm onTemplateSaved={handleTemplateSaved} />
                 </CardContent>
             </Card>
