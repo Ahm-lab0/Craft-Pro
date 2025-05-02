@@ -5,7 +5,7 @@ import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
 import { EstimateCard } from "@/components/estimates/estimate-card";
 import type { Quote } from '@/types/quote'; // Import the potentially updated Quote type
 import { Button } from '@/components/ui/button';
-import { PlusCircle, RefreshCw, Database, WifiOff } from 'lucide-react'; // Added Database, WifiOff icons
+import { PlusCircle, RefreshCw, WifiOff } from 'lucide-react'; // Removed Database icon
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card components
 import { db } from '@/lib/firebase/config'; // Import Firestore instance
@@ -14,6 +14,7 @@ import { useAuthContext } from '@/contexts/auth-context'; // Import auth context
 import { useToast } from "@/hooks/use-toast";
 import { callGenerateClientAcceptancePage } from '@/ai/client'; // Import GenAI client
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert
+import { v4 as uuidv4 } from 'uuid'; // Import uuid for generating public token
 
 
 export default function EstimatesPage() {
@@ -88,7 +89,8 @@ export default function EstimatesPage() {
             } : {
                 status: 'pending', approvedAt: null, clientName: '', clientComment: null, clientSignatureUrl: null
             },
-            publicToken: data.publicToken || undefined,
+            // Ensure publicToken is always a string, generate if missing (client-side helper)
+             publicToken: data.publicToken || uuidv4(), // Generate UUID if missing
             // Handle new follow-up fields with defaults
             lastRemindedAt: lastRemindedAtDate,
             followUps: data.followUps && typeof data.followUps === 'object' ? {
@@ -133,8 +135,10 @@ export default function EstimatesPage() {
       const quote = quotes.find(q => q.id === quoteId);
       if (!quote?.publicToken) {
           // Optionally generate token here if missing, or rely on creation logic
-          console.warn(`Quote ${quoteId} missing public token for QR generation.`);
-          // For now, proceed assuming the flow handles it or doesn't need it.
+          // For now, we'll assume the token exists or the flow handles it.
+          console.warn(`Attempting QR generation for quote ${quoteId} which might be missing publicToken.`);
+          // Consider adding logic here to generate/save token if missing before calling flow
+          // Or ensure token is generated upon estimate creation/sending.
       }
 
       // Pass necessary data to the flow. If the flow only needs quoteId, simplify this.
@@ -269,7 +273,7 @@ export default function EstimatesPage() {
            <Card className="text-center p-6 shadow-md border-dashed">
               <CardHeader>
                 <CardTitle className="flex justify-center items-center text-muted-foreground">
-                   <Database className="mr-2 h-6 w-6"/> No Estimates Found
+                   {/* Removed Database icon */} No Estimates Found
                  </CardTitle>
               </CardHeader>
               <CardContent>
