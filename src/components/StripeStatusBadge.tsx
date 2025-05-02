@@ -7,9 +7,12 @@ import { Badge } from '@/components/ui/badge'; // Use ShadCN Badge
 import { Skeleton } from '@/components/ui/skeleton'; // For loading state
 import { Loader2, AlertCircle, CheckCircle, XCircle } from 'lucide-react'; // Icons
 
+// Define possible Stripe statuses based on webhook handler logic
+type StripeStatus = 'verified' | 'unverified' | 'action_required' | 'pending' | 'not-connected';
+
 interface UserData {
-  stripeStatus?: 'verified' | 'unverified' | 'pending' | 'action_required'; // Add more possible statuses
-  // Other user fields might be present but are not needed here
+  stripeStatus?: StripeStatus;
+  stripeRequirements?: string[]; // Array of requirements
 }
 
 export function StripeStatusBadge({ userId }: { userId: string | undefined }) {
@@ -30,12 +33,21 @@ export function StripeStatusBadge({ userId }: { userId: string | undefined }) {
 
     const unsubscribe = onSnapshot(userRef, (docSnap) => {
       if (docSnap.exists()) {
-        setUserData(docSnap.data() as UserData);
+        const data = docSnap.data() as UserData;
+        // Ensure stripeStatus matches the defined type or default
+        const status = data?.stripeStatus && ['verified', 'unverified', 'action_required', 'pending'].includes(data.stripeStatus)
+            ? data.stripeStatus
+            : 'not-connected'; // Default if status is missing or invalid
+
+        setUserData({
+            stripeStatus: status,
+            stripeRequirements: data?.stripeRequirements || []
+        });
         setError(null); // Clear error on success
       } else {
         console.warn(`StripeStatusBadge: User document ${userId} not found.`);
         setError("User data not found.");
-        setUserData(null);
+        setUserData({ stripeStatus: 'not-connected', stripeRequirements: [] }); // Set default state
       }
       setLoading(false);
     }, (err) => {
@@ -50,7 +62,7 @@ export function StripeStatusBadge({ userId }: { userId: string | undefined }) {
   }, [userId]); // Rerun if userId changes
 
   if (loading) {
-    return <Skeleton className="h-6 w-24 rounded-full" />;
+    return <Skeleton className="h-6 w-32 rounded-full" />; // Skeleton with wider width
   }
 
   if (error) {
@@ -61,39 +73,55 @@ export function StripeStatusBadge({ userId }: { userId: string | undefined }) {
     );
   }
 
-  const status = userData?.stripeStatus || "unverified"; // Default to unverified if status is missing
+  const status: StripeStatus = userData?.stripeStatus || "not-connected";
+  const requirements = userData?.stripeRequirements || [];
+
+  // Determine badge variant and icon based on status
   let badgeVariant: "default" | "secondary" | "destructive" | "outline" = "secondary";
-  let badgeText = "Stripe: Unknown";
+  let badgeText = "Stripe: Not Connected";
   let Icon = AlertCircle;
 
   switch (status) {
     case "verified":
-      badgeVariant = "default"; // Use primary color for verified
+      badgeVariant = "default"; // Primary (Teal)
       badgeText = "Stripe: Verified";
       Icon = CheckCircle;
       break;
     case "pending":
-      badgeVariant = "secondary";
+      badgeVariant = "secondary"; // Muted gray
       badgeText = "Stripe: Pending";
       Icon = Loader2; // Use Loader for pending
       break;
      case "action_required":
-      badgeVariant = "destructive";
+      badgeVariant = "destructive"; // Destructive (Red)
       badgeText = "Stripe: Action Required";
       Icon = AlertCircle;
       break;
      case "unverified":
-    default:
-      badgeVariant = "destructive";
+      badgeVariant = "destructive"; // Destructive (Red)
       badgeText = "Stripe: Unverified";
       Icon = XCircle;
+      break;
+     case "not-connected":
+    default:
+        badgeVariant = "outline"; // Outline for not connected
+        badgeText = "Stripe: Not Connected";
+        Icon = XCircle; // Use X for not connected
       break;
   }
 
   return (
-    <Badge variant={badgeVariant} className="capitalize text-xs font-normal">
-      <Icon className={`h-3 w-3 mr-1 ${status === 'pending' ? 'animate-spin' : ''}`} />
-      {badgeText}
-    </Badge>
+     <div className="flex items-center gap-2 flex-wrap">
+      <Badge variant={badgeVariant} className={`capitalize text-xs font-normal ${status === 'verified' ? 'bg-green-100 text-green-800 border-green-200' : ''} ${status === 'unverified' || status === 'action_required' ? 'bg-yellow-100 text-yellow-800 border-yellow-200' : ''}`}>
+          <Icon className={`h-3 w-3 mr-1 ${status === 'pending' ? 'animate-spin' : ''}`} />
+          {badgeText}
+      </Badge>
+      {/* Display requirements only if status is action_required */}
+      {status === 'action_required' && requirements.length > 0 && (
+        <span className="text-xs text-muted-foreground italic">
+          (Requires: {requirements.join(", ")})
+        </span>
+      )}
+    </div>
   );
 }
