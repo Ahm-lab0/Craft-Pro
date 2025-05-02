@@ -1,18 +1,31 @@
+
+// next.config.mjs
+import pkg from '@ducanh2912/next-pwa'; // Use import for ESM
+const { default: withPWA } = pkg;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   typescript: {
-    // !! WARN !!
-    // Dangerously allow production builds to successfully complete even if
-    // your project has type errors.
-    // !! WARN !!
-    ignoreBuildErrors: false, // Keep this false for type safety
+    ignoreBuildErrors: false,
     tsconfigPath: './tsconfig.json'
   },
   experimental: {
-    // typedRoutes: true, // Keep if needed, enables type checking for Link hrefs etc.
-    serverActions: true, // Enable server actions
+    typedRoutes: true,
+    serverActions: true
   }
 };
 
-export default nextConfig;
+// Configure PWA
+const pwaConfig = withPWA({
+  dest: "public", // Service worker destination directory
+  disable: process.env.NODE_ENV === "development", // Disable PWA in development
+  register: true, // Register the service worker
+  skipWaiting: true, // Immediately activate new service workers
+  // Add other PWA options as needed, e.g., caching strategies
+  // cacheOnFrontEndNav: true,
+  // reloadOnOnline: true,
+});
+
+// Apply PWA config to Next.js config
+export default pwaConfig(nextConfig);
