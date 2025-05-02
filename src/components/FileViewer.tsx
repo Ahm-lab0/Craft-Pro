@@ -1,113 +1,159 @@
 // components/FileViewer.tsx
 "use client";
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react'; // Import React
 import { FileManager } from '@/services/file-manager';
-import { PDFViewer, Document, Page, BlobProvider } from '@react-pdf/renderer'; // Import necessary components
-import { Button } from './ui/button'; // Assuming ShadCN button
+import { PDFViewer } from './PDFViewer'; // Import the new PDFViewer component
+import { Button } from './ui/button';
+import { Skeleton } from './ui/skeleton'; // For loading state
+import { Alert, AlertDescription, AlertTitle } from './ui/alert'; // For error state
+import { AlertCircle } from 'lucide-react'; // For error state
+
+// Helper function to convert base64 data URI to ArrayBuffer
+function dataUriToArrayBuffer(dataUri: string): ArrayBuffer | null {
+  try {
+    const byteString = atob(dataUri.split(',')[1]);
+    const mimeString = dataUri.split(',')[0].split(':')[1].split(';')[0]; // Not used here, but useful context
+    const ab = new ArrayBuffer(byteString.length);
+    const ia = new Uint8Array(ab);
+    for (let i = 0; i < byteString.length; i++) {
+      ia[i] = byteString.charCodeAt(i);
+    }
+    return ab;
+  } catch (error) {
+    console.error("Error converting data URI to ArrayBuffer:", error);
+    return null;
+  }
+}
+
 
 export function FileViewer({ projectId }: { projectId: string }) {
   const [fileContent, setFileContent] = useState<ArrayBuffer | null>(null);
-  const [fileType, setFileType] = useState('');
-  const [fileHandle, setFileHandle] = useState<FileSystemFileHandle | null>(null); // Store handle
+  const [fileType, setFileType] = useState<string | null>(null); // Store file type
+  const [fileName, setFileName] = useState<string | null>(null); // Store file name
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true; // Track mount status for async operations
     const loadFile = async () => {
       setError(null);
       setLoading(true);
       setFileContent(null);
-      setFileType('');
-      setFileHandle(null);
+      setFileType(null);
+      setFileName(null);
 
       try {
-        // Use type assertion carefully, check for null explicitly
-        const handle = await FileManager.getFileReference(projectId) as FileSystemFileHandle | null;
-        if (!handle) {
-          console.log(`No file handle found for project ${projectId}`);
-          setLoading(false);
-          return; // Exit if no handle found
+        // --- Try File System Access API first ---
+        if (typeof window !== 'undefined' && 'showOpenFilePicker' in window) {
+          // Use type assertion carefully, check for null explicitly
+          const handle = await FileManager.getFileReference(projectId) as FileSystemFileHandle | null;
+          if (handle && isMounted) {
+            if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
+              if (await handle.requestPermission({ mode: 'read' }) !== 'granted') {
+                throw new Error('Read permission for the file was denied.');
+              }
+            }
+            const file = await handle.getFile();
+            if (isMounted) {
+                setFileType(file.type);
+                setFileName(file.name);
+                setFileContent(await file.arrayBuffer());
+                console.log(`File loaded via File System Access API: ${file.name}`);
+                setLoading(false);
+                return; // Exit if loaded successfully via API
+            }
+          } else {
+             console.log(`No file handle found for project ${projectId} via API.`);
+          }
+        } else {
+             console.log("File System Access API not supported, checking fallback.");
         }
 
-        // Verify permission for the handle - needed for security/robustness
-        if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
-            if (await handle.requestPermission({ mode: 'read' }) !== 'granted') {
-                throw new Error('Read permission for the file was denied.');
+        // --- Fallback to localStorage ---
+        if (isMounted) {
+            const storedDataType = localStorage.getItem(`fallback_project_${projectId}_type`);
+            const storedDataName = localStorage.getItem(`fallback_project_${projectId}_name`);
+            const storedDataUri = localStorage.getItem(`fallback_project_${projectId}_data`);
+
+            if (storedDataType && storedDataUri && storedDataName) {
+                const buffer = dataUriToArrayBuffer(storedDataUri);
+                if (buffer) {
+                    setFileType(storedDataType);
+                    setFileName(storedDataName);
+                    setFileContent(buffer);
+                    console.log(`File loaded via localStorage fallback: ${storedDataName}`);
+                } else {
+                     throw new Error("Failed to convert stored data URI to buffer.");
+                }
+            } else {
+                console.log(`No file data found for project ${projectId} in localStorage.`);
+                // No file found either way
             }
         }
 
-        const file = await handle.getFile();
-        setFileType(file.type);
-        setFileContent(await file.arrayBuffer());
-        setFileHandle(handle); // Store the handle for download name
       } catch (err: any) {
-         console.error("Error loading file:", err);
-         setError(`Failed to load file: ${err.message}`);
+         if (isMounted) {
+            console.error("Error loading file:", err);
+            setError(`Failed to load file: ${err.message}`);
+         }
       } finally {
-          setLoading(false);
+          if (isMounted) {
+            setLoading(false);
+          }
       }
     };
 
     if (projectId) {
-        loadFile();
+      loadFile();
     } else {
-        setLoading(false); // No project ID provided
+      setError("Project ID is missing.");
+      setLoading(false);
     }
-  }, [projectId]);
 
-  if (loading) return <div>Loading file...</div>;
-  if (error) return <div className="text-destructive">{error}</div>;
-  if (!fileContent) return <div className="text-muted-foreground">No file attached or loaded.</div>;
+    return () => { isMounted = false; } // Cleanup function for async operations
 
-  // Simple PDF Document component for BlobProvider
-  const SimplePdfDocument = ({ fileData }: { fileData: ArrayBuffer }) => (
-    <Document>
-      {/* You might need more complex logic here to render the actual PDF content */}
-      {/* This basic example might not display the PDF correctly within the viewer */}
-      <Page size="A4">
-         <p>PDF Content Placeholder</p>
-         {/* To render actual PDF pages, you'd need a library or more complex setup */}
-      </Page>
-    </Document>
-  );
+  }, [projectId]); // Rerun when projectId changes
 
+  if (loading) {
+      return (
+        <div className="border rounded-lg p-4 shadow-sm">
+            <Skeleton className="h-6 w-1/4 mb-3" /> {/* Title Skeleton */}
+            <Skeleton className="h-48 w-full" /> {/* Content Placeholder */}
+        </div>
+      );
+  }
+
+  if (error) {
+      return (
+          <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Error Loading File</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+          </Alert>
+      );
+  }
+
+  if (!fileContent || !fileType) {
+      return (
+          <div className="border rounded-lg p-4 shadow-sm text-center text-muted-foreground">
+              No file attached or loaded for this project.
+          </div>
+      );
+  }
 
   return (
-    <div className="border rounded-lg p-4 shadow-sm">
-      <h4 className="text-md font-semibold mb-3">Attached File</h4>
+    <div className="border rounded-lg p-4 shadow-sm space-y-3">
+      <h4 className="text-md font-semibold">Attached File: {fileName || 'Unknown File'}</h4>
       {fileType === 'application/pdf' ? (
-        <div className="aspect-video">
-           <p className="text-sm text-muted-foreground mb-2">PDF preview may require browser support. <a href={URL.createObjectURL(new Blob([fileContent], { type: fileType }))} target="_blank" rel="noopener noreferrer" className="underline text-primary">Open PDF</a></p>
-           {/* Note: @react-pdf/renderer is primarily for *generating* PDFs, not rendering existing ones directly like this in the browser.
-               Rendering an existing PDF usually involves an <iframe> or a dedicated library like pdf.js.
-               This BlobProvider approach might not work as expected for viewing an existing PDF blob.
-               Consider using an iframe or linking directly for viewing existing PDFs.
-            */}
-           {/* <PDFViewer width="100%" height="500px">
-              <BlobProvider document={<SimplePdfDocument fileData={fileContent} />}>
-                {({ blob, url, loading: pdfLoading, error: pdfError }) => {
-                  if (pdfLoading) return 'Loading PDF...';
-                  if (pdfError) return `Error loading PDF: ${pdfError.message}`;
-                  if (blob) {
-                    // This 'Document' would need to be structured to render the actual PDF pages
-                    // which @react-pdf/renderer doesn't do directly for existing files.
-                    // return <Document file={blob} />; // This likely won't render the existing PDF
-                    return <p>PDF Preview Placeholder (Blob available)</p>;
-                  }
-                  return 'Could not load PDF blob.';
-                }}
-              </BlobProvider>
-           </PDFViewer> */}
-           <iframe src={URL.createObjectURL(new Blob([fileContent], { type: fileType }))} width="100%" height="500px" title="PDF Preview"></iframe>
-
-        </div>
+        // Use the dedicated PDFViewer component
+        <PDFViewer file={fileContent} />
       ) : (
-        <div className="text-center p-4">
-            <p className="text-sm text-muted-foreground mb-2">Preview not available for this file type ({fileType}).</p>
+        <div className="text-center p-4 bg-secondary rounded-md">
+            <p className="text-sm text-muted-foreground mb-2">Preview not available for file type ({fileType}).</p>
             <Button asChild variant="outline">
                 <a
                     href={URL.createObjectURL(new Blob([fileContent], { type: fileType }))}
-                    download={fileHandle?.name || `download_${projectId}`} // Use original filename if available
+                    download={fileName || `download_${projectId}`} // Use original filename if available
                 >
                     Download File
                 </a>
