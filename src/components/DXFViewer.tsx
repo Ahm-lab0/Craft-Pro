@@ -7,50 +7,76 @@ import * as THREE from 'three'; // Import THREE explicitly
 
 interface DXFViewerProps {
   file: File | null; // Accept File object or null
-  fileContent?: ArrayBuffer | null; // Optionally accept ArrayBuffer content
+  // Remove fileContent as we'll read the File object directly
+  // fileContent?: ArrayBuffer | null;
 }
 
-export function DXFViewer({ file, fileContent }: DXFViewerProps) {
+export function DXFViewer({ file }: DXFViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Ensure window and THREE are available (client-side only)
-    if (typeof window === 'undefined' || !THREE) {
-      console.error("THREE.js not loaded or not in browser environment.");
+    if (typeof window === 'undefined') {
+      console.error("Not in browser environment.");
       return;
     }
+     if (!THREE) {
+       console.error("THREE.js not loaded.");
+       return;
+    }
+
      // DXF Viewer needs the window.THREE object to be set
-     if (!window.THREE) {
-        window.THREE = THREE;
+     // Assign if not already present
+     if (!(window as any).THREE) {
+        (window as any).THREE = THREE;
      }
 
     if (!containerRef.current) {
         console.log("DXF Viewer: Container ref not ready.");
         return;
     }
-     // Clear previous viewer instance if container has children
-     while (containerRef.current.firstChild) {
-        containerRef.current.removeChild(containerRef.current.firstChild);
+
+    // Clear previous viewer instance if container has children
+    const container = containerRef.current;
+     while (container.firstChild) {
+        container.removeChild(container.firstChild);
     }
+     // Add a loading indicator
+     container.innerText = "Loading DXF preview...";
+     container.style.textAlign = "center";
+     container.style.padding = "20px";
+
 
     // Function to initialize the viewer
     const initializeViewer = (dxfText: string) => {
-        if (containerRef.current) {
+        if (container) {
+           container.innerText = ""; // Clear loading message
+           container.style.textAlign = "initial";
+           container.style.padding = "0";
            try {
                 console.log("Initializing DXF Viewer...");
-                // Make sure fonts are loaded or use fallback
-                Viewer.Setup({ fonts: [] }); // Setup with empty fonts array for now
-                new Viewer(dxfText, containerRef.current);
+                // Set font explicitly if needed, otherwise viewer might default or require setup
+                // Viewer.Setup({ fonts: ['path/to/your/font.ttf'] });
+                new Viewer(dxfText, container, {
+                    viewer: {
+                        backgroundColor: new THREE.Color(0xf0f0f0), // Example: Set background color
+                     },
+                     scene:{
+                         axes:{visible:true} // Example: Show axes
+                     }
+                });
                 console.log("DXF Viewer initialized.");
            } catch (error) {
                 console.error("Error initializing DXF Viewer:", error);
                 // Optionally display an error message in the container
-                containerRef.current.innerText = "Error loading DXF preview.";
+                container.innerText = "Error loading DXF preview.";
+                container.style.textAlign = "center";
+                container.style.padding = "20px";
            }
         }
     };
 
-    // Decide whether to use File object or ArrayBuffer content
+    // Use the File object
     if (file) {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -59,47 +85,39 @@ export function DXFViewer({ file, fileContent }: DXFViewerProps) {
           initializeViewer(dxfContent);
         } else {
             console.error("Failed to read DXF file content.");
+             if (container) container.innerText = "Failed to read DXF file.";
         }
       };
        reader.onerror = (e) => {
           console.error("Error reading DXF file:", e);
+           if (container) container.innerText = "Error reading DXF file.";
       };
       reader.readAsText(file); // Read the File object as text
-    } else if (fileContent) {
-      // Decode ArrayBuffer to string (assuming UTF-8)
-      try {
-        const decoder = new TextDecoder('utf-8');
-        const dxfText = decoder.decode(fileContent);
-        initializeViewer(dxfText);
-      } catch (error) {
-         console.error("Error decoding DXF ArrayBuffer:", error);
-          if (containerRef.current) {
-             containerRef.current.innerText = "Error decoding DXF data.";
-          }
-      }
     } else {
-        console.log("DXF Viewer: No file or file content provided.");
+        console.log("DXF Viewer: No file provided.");
+         if (container) container.innerText = "No DXF file loaded.";
     }
 
-     // Cleanup function to potentially dispose of resources if the viewer library supports it
+     // Cleanup function
      return () => {
          console.log("Cleaning up DXF Viewer container.");
-         if (containerRef.current) {
+         if (container) {
             // Attempt to remove the viewer if it has a dispose method or similar
             // (Check dxf-viewer documentation for cleanup)
-             while (containerRef.current.firstChild) {
-                containerRef.current.removeChild(containerRef.current.firstChild);
+             while (container.firstChild) {
+                container.removeChild(container.firstChild);
             }
          }
      };
 
-  }, [file, fileContent]); // Rerun effect if file or fileContent changes
+  }, [file]); // Rerun effect only if the file object changes
 
   return (
     <div
         ref={containerRef}
-        style={{ width: '100%', height: '500px', border: '1px solid hsl(var(--border))', borderRadius: 'var(--radius)', backgroundColor: 'hsl(var(--muted))' }}
+        style={{ width: '100%', height: '500px', border: '1px solid hsl(var(--border))', borderRadius: 'var(--radius)', backgroundColor: 'hsl(var(--muted))', overflow: 'hidden' }} // Added overflow hidden
         aria-label="DXF File Viewer"
+        className="dxf-viewer-container" // Add a class if needed for specific styling
     />
     );
 }

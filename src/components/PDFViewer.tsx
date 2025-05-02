@@ -1,13 +1,19 @@
 // components/PDFViewer.tsx
 "use client"; // Need client-side for this library
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react'; // Removed useEffect as it's handled in FileViewer now
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css'; // Import default styling for annotations
 import 'react-pdf/dist/esm/Page/TextLayer.css'; // Import default styling for text layer
+import { Button } from './ui/button'; // Import Button
+import { ChevronLeft, ChevronRight, Loader2, AlertCircle } from 'lucide-react'; // Import icons
 
 // Set worker source (important for react-pdf to work)
-pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+// Use a reliable CDN
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url,
+).toString();
 
 interface PDFViewerProps {
   file: ArrayBuffer; // Expect ArrayBuffer
@@ -16,17 +22,22 @@ interface PDFViewerProps {
 export function PDFViewer({ file }: PDFViewerProps) {
   const [numPages, setNumPages] = useState<number | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); // Add loading state for document loading
   const [error, setError] = useState<string | null>(null);
 
-  // Ensure file prop is stable or memoized if it comes from state that changes frequently
-  // For simplicity, we assume file prop doesn't change rapidly here.
+  // Reset component state when file changes (handled by key prop in parent potentially)
+  React.useEffect(() => {
+    setNumPages(null);
+    setPageNumber(1);
+    setLoading(true);
+    setError(null);
+  }, [file]);
 
   function onDocumentLoadSuccess({ numPages: nextNumPages }: { numPages: number }): void {
     setNumPages(nextNumPages);
-    setLoading(false);
+    setLoading(false); // Set loading false here
     setError(null); // Clear previous errors
-    setPageNumber(1); // Reset to first page on new document load
+    // pageNumber is already reset by useEffect
   }
 
   function onDocumentLoadError(loadError: Error): void {
@@ -57,51 +68,71 @@ export function PDFViewer({ file }: PDFViewerProps) {
 
 
   return (
-    <div className="pdf-container border rounded-lg overflow-hidden">
-      {loading && <div className="p-4 text-center text-muted-foreground">Loading PDF preview...</div>}
-      {error && <div className="p-4 text-center text-destructive">Error: {error}</div>}
-      {!loading && !error && (
-        <Document
-          file={{ data: file }} // Pass ArrayBuffer inside an object
-          onLoadSuccess={onDocumentLoadSuccess}
-          onLoadError={onDocumentLoadError}
-          // Optional: Add loading/error states within the Document component if preferred
-          loading={<div className="p-4 text-center">Loading document...</div>}
-          error={<div className="p-4 text-center text-destructive">Error loading document structure.</div>}
-          className="flex justify-center" // Center the page within the Document container
-        >
-          <Page
-             pageNumber={pageNumber}
-             renderTextLayer={true} // Enable text selection/copying
-             renderAnnotationLayer={true} // Render annotations (links, etc.)
-             // Optional: Control page width/scale
-             // width={600} // Set a fixed width
-             // scale={1.5} // Set a zoom level
-             className="shadow-md" // Add some styling to the page
-          />
-        </Document>
-      )}
+    <div className="pdf-container border rounded-lg overflow-hidden bg-secondary">
+      <Document
+        file={{ data: file }} // Pass ArrayBuffer inside an object
+        onLoadSuccess={onDocumentLoadSuccess}
+        onLoadError={onDocumentLoadError}
+        loading={
+            <div className="p-4 text-center text-muted-foreground flex items-center justify-center min-h-[200px]">
+                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading PDF document...
+            </div>
+        }
+        error={
+             <div className="p-4 text-center text-destructive bg-destructive/10 flex items-center justify-center min-h-[200px]">
+                 <AlertCircle className="h-5 w-5 mr-2" /> Error loading PDF: {error || 'Unknown error'}
+            </div>
+        }
+        className="flex justify-center" // Center the page within the Document container
+      >
+          {/* Only render Page when document is loaded successfully */}
+          {!loading && !error && numPages && (
+             <Page
+                key={`page_${pageNumber}`} // Add key to force re-render on page change if needed
+                pageNumber={pageNumber}
+                renderTextLayer={true} // Enable text selection/copying
+                renderAnnotationLayer={true} // Render annotations (links, etc.)
+                loading={ // Loading for individual page
+                    <div className="p-4 text-center text-muted-foreground flex items-center justify-center min-h-[500px]">
+                        <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading page {pageNumber}...
+                    </div>
+                }
+                error={ // Error for individual page
+                     <div className="p-4 text-center text-destructive bg-destructive/10 flex items-center justify-center min-h-[500px]">
+                         <AlertCircle className="h-5 w-5 mr-2" /> Failed to load page {pageNumber}.
+                    </div>
+                }
+                // Optional: Control page width/scale
+                // width={600} // Set a fixed width
+                 scale={1.0} // Adjust scale as needed
+                 className="shadow-md mb-2 bg-background" // Add background to page
+             />
+          )}
+      </Document>
+       {/* Only render pagination when document is loaded and has pages */}
        {!loading && !error && numPages && (
          <div className="pagination-controls flex justify-center items-center gap-4 p-2 bg-muted border-t">
-           <button
-             type="button"
+           <Button
+             variant="outline"
+             size="sm"
              disabled={pageNumber <= 1}
              onClick={previousPage}
-             className="px-3 py-1 text-sm border rounded disabled:opacity-50"
+             aria-label="Previous page"
            >
-             Previous
-           </button>
-           <span>
+              <ChevronLeft className="h-4 w-4" />
+           </Button>
+           <span className="text-sm text-muted-foreground">
              Page {pageNumber} of {numPages}
            </span>
-           <button
-             type="button"
+           <Button
+             variant="outline"
+             size="sm"
              disabled={pageNumber >= numPages}
              onClick={nextPage}
-             className="px-3 py-1 text-sm border rounded disabled:opacity-50"
+              aria-label="Next page"
            >
-             Next
-           </button>
+             <ChevronRight className="h-4 w-4"/>
+           </Button>
          </div>
        )}
     </div>
