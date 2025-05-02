@@ -1,41 +1,80 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    match /users/{userId}/estimates/{estimateId} {
+    // --- User-Specific Data ---
+
+    // User's own profile/settings document (if exists at this path)
+    match /users/{userId} {
+      // Allow users to read/write their own document
       allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Deny listing all users
+      allow list: if false;
     }
 
+    // User-specific estimates subcollection
+    match /users/{userId}/estimates/{estimateId} {
+      // Allow authenticated user to read/write their own estimates
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // Rules for voiceNotes subcollection within an estimate
+      match /voiceNotes/{noteId} {
+        // Allow user to read/write notes within their own estimate,
+        // only if their email is verified.
+        allow read, write: if request.auth != null
+                           && request.auth.uid == userId // Check against the parent document's userId
+                           && request.auth.token.email_verified == true;
+                           // Removed check against resource.data.userId for create operations
+      }
+    }
+
+    // User-specific reports subcollection
     match /users/{userId}/reports/{reportId} {
+      // Allow user to read their own reports
       allow read: if request.auth != null && request.auth.uid == userId;
+      // Allow write only by the user (or potentially an admin function)
       allow write: if request.auth != null && request.auth.uid == userId;
     }
 
-    match /users/{userId}/settings {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // User-specific settings document (assuming single doc, adjust if collection)
+    match /users/{userId}/settings { // Assuming settings are stored in a single doc named 'settings'
+       // Allow user to read/write their own settings document
+       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
+    // If settings were a collection instead:
+    // match /users/{userId}/settings/{settingId} {
+    //  allow read, write: if request.auth != null && request.auth.uid == userId;
+    // }
 
-    // Added rule for estimate templates
+
+    // User-specific estimate templates subcollection
     match /users/{userId}/estimateTemplates/{templateId} {
+      // Allow user to read/write their own templates
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    match /estimates/{estimateId}/voiceNotes/{noteId} {
-      allow read, write: if request.auth != null
-        // Ensure the note belongs to the estimate of the logged-in user
-        // This assumes the estimate document has a userId field
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/estimates/$(estimateId)).data.userId == request.auth.uid
-        && request.auth.token.email_verified == true;
-        // Simpler rule if you only care that the note's userId matches the requestor:
-        // && request.auth.uid == resource.data.userId
-        // && request.auth.token.email_verified == true;
+
+    // --- Shared Collections (Example: Voice Logs) ---
+
+    // Collection for voice logs (potentially cross-user if needed for analysis?)
+    // Access control needs careful consideration based on requirements.
+    match /voiceLogs/{logId} {
+       // Allow authenticated user to create their own logs, ensuring userId matches auth uid.
+       allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+       // Generally, users should not read others' logs unless explicitly required.
+       // Read/update/delete might be restricted to admin/system roles.
+       allow read, update, delete: if false; // Default deny, implement specific admin logic if needed
+       // Example admin read access:
+       // allow read: if request.auth != null && request.auth.token.role == 'admin';
     }
 
-    match /voiceLogs/{logId} {
-      // Restrict write access to authenticated users (for the Genkit flow)
-      // Read access might be restricted further (e.g., only admins or the specific user)
-      allow write: if request.auth != null;
-      allow read: if request.auth != null && request.auth.uid == resource.data.userId; // Example: Allow user to read their own logs
-    }
+    // --- IMPORTANT ---
+    // Public access via tokens (like publicToken) CANNOT be directly handled
+    // by Firestore security rules checking request query parameters.
+    // Such access MUST be mediated through a secure backend (Cloud Function, API Route)
+    // that verifies the token against the Firestore data using the Admin SDK
+    // before granting access or performing updates. The rules below only secure
+    // direct client SDK access for authenticated users.
   }
 }
