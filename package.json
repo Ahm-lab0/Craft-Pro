@@ -1,3 +1,4 @@
+
 {
   "name": "nextn",
   "version": "0.1.0",
@@ -51,6 +52,8 @@
     "firebase": "^11.3.0",
     "firebase-admin": "^12.3.0",
     "genkit": "latest",
+    "graphql": "^16.8.1",
+    "graphql-request": "^7.1.0",
     "i18next": "^23.13.0",
     "i18next-browser-languagedetector": "^8.0.0",
     "jspdf": "^2.5.1",

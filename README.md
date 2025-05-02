@@ -9,11 +9,11 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
     ```bash
     pnpm install # Use pnpm as specified in package.json and workflows
     ```
-    This installs Next.js, React, Firebase SDKs, Genkit, ShadCN UI, Tailwind CSS, and additional libraries like `crypto-js`, `jspdf`, `exceljs`, `file-saver`, `stripe`, `i18next`, `sharp`, and `firebase-admin`.
+    This installs Next.js, React, Firebase SDKs, Genkit, ShadCN UI, Tailwind CSS, and additional libraries like `crypto-js`, `jspdf`, `exceljs`, `file-saver`, `stripe`, `i18next`, `sharp`, `firebase-admin`.
 
 2.  **Set Up Environment Variables (CRUCIAL STEP!)**
 
-    This application **requires** several environment variables for Firebase, Google AI (Genkit), Stripe, and data encryption. Missing or incorrect variables are the most common cause of errors.
+    This application **requires** several environment variables for Firebase, Google AI (Genkit), Stripe, data encryption, and third-party APIs (2050 Materials, 1Build). Missing or incorrect variables are the most common cause of errors.
 
     *   **Create `.env.local` file (for local development):** In the **root directory**, create a file named exactly `.env.local`.
     *   **Add Variables to `.env.local`:** Copy the values from your service configurations.
@@ -74,6 +74,14 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
         # Place the downloaded JSON file (e.g., serviceAccountKey.json) in your project root
         # (MAKE SURE IT'S IN .gitignore!) and use this variable:
         # GOOGLE_APPLICATION_CREDENTIALS=./serviceAccountKey.json
+
+        # === REQUIRED 2050 Materials API Key (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
+        # Get your API key from 2050 Materials website
+        2050_MATERIALS_API_KEY=YOUR_2050_MATERIALS_API_KEY
+
+        # === REQUIRED 1Build API Key (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
+        # Get your API key from 1Build (https://1build.com/)
+        ONEBUILD_API_KEY=YOUR_1BUILD_API_KEY
         ```
     *   **Save the file.**
     *   **✅ RESTART YOUR DEVELOPMENT SERVER (MANDATORY!):** Stop (`Ctrl+C`) and restart (`pnpm dev`) your development server. Next.js only reads `.env.local` on startup.
@@ -83,7 +91,7 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
     *   **For Production (Vercel/Firebase Hosting/GitHub Actions):** Use your hosting provider's environment variable management (e.g., Vercel Environment Variables, GitHub Secrets).
         *   **Crucially, set `NEXT_PUBLIC_APP_URL` to your actual production domain** (e.g., `https://your-app.vercel.app`).
         *   Store `FIREBASE_SERVICE_ACCOUNT` JSON securely in your hosting provider's secrets or environment variables (don't use the file path method in production).
-        *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_ENCRYPTION_KEY`, and `NEXT_PUBLIC_QR_LINK_SECRET` as secrets/environment variables.
+        *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `2050_MATERIALS_API_KEY`, and `ONEBUILD_API_KEY` as secrets/environment variables.
         *   If the OpenAI package issue is resolved, store `OPENAI_API_KEY` as a secret as well.
         *   Ensure the environment variables used in the GitHub Actions workflows (`deploy.yml`, `flutter-mobile.yml`) are configured as Secrets in your GitHub repository settings.
     *   `NEXT_PUBLIC_ENCRYPTION_KEY` and `NEXT_PUBLIC_QR_LINK_SECRET` are exposed client-side. While necessary for client-side encryption/decryption in this setup, be aware of the implications. For higher security, consider server-side encryption or user-derived keys.
@@ -99,24 +107,27 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 ## Project Structure
 
 *   `src/app/`: Next.js App Router pages and layouts.
-    *   `api/`: API routes (e.g., Stripe webhook, voice-to-text).
+    *   `api/`: API routes (e.g., Stripe webhook, voice-to-text, materials, templates).
 *   `src/components/`: Reusable UI components.
     *   `ui/`: ShadCN UI components.
     *   `dashboard/`: Dashboard-specific layout components.
     *   `estimates/`: Estimate-related components.
+    *   `settings/`: Components for the settings page.
 *   `src/lib/`: Core logic and utilities.
     *   `ai/`: Genkit flows and AI-related logic.
-        *   `flows/`: Specific Genkit flow implementations (image, text, voice - currently disabled).
-    *   `firebase/`: Firebase configuration, admin setup, services.
-    *   `storage/`: Local storage and encryption logic.
+        *   `flows/`: Specific Genkit flow implementations (image, text, voice, classification).
+    *   `firebase/`: Firebase configuration (client/server), offline setup.
+    *   `storage/`: Local storage encryption/decryption logic.
     *   `export/`: PDF and Excel export functions.
     *   `sync/`: Offline sync queue logic.
     *   `admin/`: Admin-related functions (e.g., role management).
     *   `validation/`: Zod schemas for data validation.
     *   `qr/`: QR code generation and link encryption logic.
+    *   `genkit/`: Genkit related utilities (e.g., templates).
+    *   `jobs/`: Server-side job logic (reminders, reports).
     *   `utils.ts`: General utility functions.
 *   `src/contexts/`: React context providers (e.g., AuthContext).
-*   `src/hooks/`: Custom React hooks (e.g., useAuth, useToast, useMobile).
+*   `src/hooks/`: Custom React hooks (e.g., useAuth, useToast, useMobile, useEstimate).
 *   `src/types/`: TypeScript type definitions.
 *   `src/locales/`: Translation files (en.json, es.json).
 *   `src/i18n.ts`: i18next configuration.
@@ -128,30 +139,50 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
     *   `flutter-mobile.yml`: Builds Flutter app for Android/iOS.
 *   `vercel.json`: Configuration for Vercel deployment.
 *   `firebase.json`: Configuration for Firebase Hosting features (rewrites).
+*   `firestore.rules`: Firestore security rules.
 *   `genkit.config.ts`: Genkit configuration.
+*   `functions/`: Firebase Cloud Functions code (for scheduled jobs, admin tasks).
 
 ## Key Features Implemented
 
 *   **Authentication:** Firebase Auth (Sign-up, Login, Password Reset, Email Verification, Session Persistence).
 *   **Dashboard:** Protected layout with sidebar navigation.
-*   **Estimates:** Fetching and displaying estimates from Firestore (user-specific).
+*   **Estimates:** Fetching and displaying estimates from Firestore (user-specific). Offline persistence enabled.
 *   **AI Estimate Processing:**
     *   Upload handwritten estimate images, extract line items using Genkit (OCR simulation + validation).
-    *   **Voice input recording (UI):** Interface allows recording audio.
-    *   **Voice transcription (DISABLED):** Backend transcription using OpenAI Whisper via Genkit is currently disabled due to `@genkit-ai/openai` package installation issues.
+    *   Voice input recording (UI + API route).
+    *   Voice transcription and item extraction using Genkit (`processVoiceEstimateFlow`, includes placeholder for extraction logic, Whisper transcription disabled).
     *   Text-based extraction of line items from text input using Genkit.
-*   **QR Code Generation:** Generate QR codes for client acceptance pages with encrypted link data.
+    *   AI Preprocessing (image sharpening/grayscale via `sharp`).
+    *   AI Classification (basic keyword-based line item type classification).
+*   **QR Code Generation & Client Approval:**
+    *   Generate QR codes for client acceptance pages.
+    *   Encrypted link data using `crypto-js`.
+    *   Public page (`/public/estimate/[token]`) for clients to view and approve/reject estimates.
+    *   Server action (`updateClientApproval`) to securely update Firestore based on client input.
+    *   Signature capture component (`SignaturePad`).
 *   **Styling:** ShadCN UI components and Tailwind CSS with a custom theme.
-*   **Firebase Integration:** Firebase SDK (Auth, Firestore), Firebase Admin SDK (server-side role management).
-*   **Genkit Integration:** AI flows for estimate processing (image, text). Voice flow is defined but non-functional due to package issues.
-*   **Offline Persistence:** Firestore offline caching enabled.
-*   **Local Encrypted Backup:** AES-256 encryption functions using `crypto-js`.
-*   **PDF/Excel Export:** PDF generation (`jspdf`) and Excel export (`exceljs`) with formulas.
-*   **Stripe Integration:** API route (`/api/create-stripe-checkout`) to initiate Stripe Checkout subscriptions.
-*   **Multilingual Support:** Setup with `i18next` for English/Spanish.
-*   **Admin Features:** Functions for setting user roles via Firebase Admin SDK.
-*   **AI Preprocessing/Classification (Placeholders):** Placeholder functions using `sharp` for image preprocessing and basic text classification.
-*   **Offline Task Queue:** Basic localStorage-based queue for sync tasks.
+*   **Firebase Integration:** Firebase SDK (Auth, Firestore with offline cache), Firebase Admin SDK (server-side role/claims management).
+*   **Genkit Integration:** AI flows for estimate processing (image, text, voice), QR code generation, material sync.
+*   **Offline Capabilities:**
+    *   Firestore offline persistence.
+    *   Local Encrypted Backup (AES-256 via `crypto-js`).
+    *   Basic Offline Task Queue (`localStorage`-based).
+*   **Export:** PDF (`jspdf`) and Excel (`exceljs`) generation with formulas.
+*   **Stripe Integration:** API route (`/api/create-stripe-checkout`) for subscription initiation.
+*   **Multilingual Support:** Setup with `i18next` for English/Spanish, including a language switcher UI.
+*   **Admin Features:** Functions for setting user roles (`setUserRole`). Role-based access control example (`requireAdminRole`).
+*   **Scheduled Jobs (Firebase Functions):**
+    *   Auto Follow-Up Reminders (`autoFollowup` function).
+    *   Monthly Performance Report generation (logic defined, needs scheduler setup).
+*   **External API Integrations:**
+    *   2050 Materials API route (`/api/materials`) for searching sustainable materials.
+    *   1Build API integration via Genkit flow (`materialSyncFlow`) to fetch and cache construction material pricing.
+*   **Estimate Templates:**
+    *   UI to create and save estimate templates (`EstimateTemplateForm`).
+    *   UI to list and use saved templates (`EstimateTemplateList`).
+*   **Voice Notes:**
+    *   UI button (`VoiceNoteButton`) to record and save voice notes attached to estimates using browser Speech Recognition.
 *   **Deployment:**
     *   GitHub Actions workflow for building and deploying Next.js to Firebase Hosting.
     *   Vercel configuration for Next.js frontend deployment.
@@ -170,19 +201,21 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
         6.  **Save:** Did you save `.env.local`?
         7.  **Restart Server AGAIN:** Yes, again.
     *   **Still failing?** See detailed logs in `src/lib/firebase/config.ts` (both terminal and browser console), clear `.next` cache, check Google Cloud Console API key restrictions and enabled APIs (Identity Platform).
-*   **Firestore Permissions:** Ensure rules allow `users/{uid}/estimates` access for authenticated users.
-*   **Email Verification:** Check spam, verify email address. Resend button might require login attempt first or entering the email.
+*   **Firestore Permissions:** Ensure rules (`firestore.rules`) allow required access for users and potentially public tokens or cloud functions. Test rules in the Firebase console simulator. Check collection group queries require appropriate indexes.
+*   **Email Verification:** Check spam, verify email address. Resend button might require login attempt first or entering the email. Ensure Firebase Auth email provider is enabled.
 *   **Stripe Errors:**
     *   Ensure `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID` are correct in your environment (local `.env.local` or production environment variables) and the server restarted.
     *   Check the Stripe Dashboard logs for specific API errors.
     *   Verify `NEXT_PUBLIC_APP_URL` is correct for redirects in your environment.
-*   **Encryption Errors:** Ensure `NEXT_PUBLIC_ENCRYPTION_KEY` and `NEXT_PUBLIC_QR_LINK_SECRET` are set in your environment and the server restarted. Use strong keys.
+*   **Encryption Errors:** Ensure `NEXT_PUBLIC_ENCRYPTION_KEY` and `NEXT_PUBLIC_QR_LINK_SECRET` are set in your environment and the server restarted. Use strong keys. Mismatched keys between encryption and decryption will cause failures.
 *   **Admin SDK Errors:**
     *   Ensure `FIREBASE_SERVICE_ACCOUNT` (or `GOOGLE_APPLICATION_CREDENTIALS`) is correctly set up in your environment (server-side only). See `.env.local` example and production notes.
-    *   For production (Vercel/Netlify/GitHub Actions), use the hosting provider's environment variable settings for the service account JSON.
-*   **Genkit `GOOGLE_AI_KEY`:** Ensure `GOOGLE_AI_KEY` is set server-side in your environment and server restarted. Check *terminal* logs.
-*   **Voice Transcription Errors (DISABLED):**
-    *   The `@genkit-ai/openai` package required for Whisper transcription is currently unavailable via npm (`404 Not Found`). Voice input functionality is disabled.
+    *   For production (Vercel/Netlify/GitHub Actions), use the hosting provider's environment variable settings for the service account JSON. Check IAM permissions for the service account in GCP.
+*   **Genkit `GOOGLE_AI_KEY`:** Ensure `GOOGLE_AI_KEY` is set server-side in your environment and server restarted. Check *terminal* logs. Ensure the Gemini API is enabled in your Google Cloud project.
+*   **Voice Transcription Errors (Whisper - DISABLED):**
+    *   The `@genkit-ai/openai` package required for Whisper transcription is currently unavailable via npm (`404 Not Found`). Voice input functionality will extract items from placeholder text.
     *   If the package becomes available, ensure `OPENAI_API_KEY` is set server-side and uncomment the related code in `genkit.config.ts`, `src/ai/ai-instance.ts`, `src/ai/flows/process-voice-estimate.ts`, and `src/app/api/voice-to-text/route.ts`.
-*   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions). Resolve any dependency conflicts reported by `pnpm install`.
-*   **Build Errors:** Check the build logs in your CI/CD pipeline (GitHub Actions, Vercel) for specific errors related to TypeScript, missing dependencies, or environment variable issues during the build process.
+*   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions). Resolve any dependency conflicts reported by `pnpm install`. Use `patch-package` if necessary for temporary fixes.
+*   **API Key Errors (2050 Materials / 1Build):** Ensure `2050_MATERIALS_API_KEY` and `ONEBUILD_API_KEY` are correctly set server-side (NO `NEXT_PUBLIC_` prefix) in `.env.local` (local) or environment variables (production) and the server restarted. Check API key validity and usage limits on the respective service dashboards.
+*   **Scheduled Function Errors:** Check Firebase Cloud Functions logs in the GCP console. Ensure the function has the necessary IAM permissions (e.g., Firestore access). Verify scheduler configuration (cron syntax, timezone). Test the underlying Cloud Function directly.
+*   **Build Errors:** Check the build logs in your CI/CD pipeline (GitHub Actions, Vercel) for specific errors related to TypeScript, missing dependencies, or environment variable issues during the build process. Ensure all required `NEXT_PUBLIC_` variables are available at build time if needed.
