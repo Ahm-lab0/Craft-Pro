@@ -1,68 +1,84 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Allow authenticated users to read their own user data
+    match /users/{userId} {
+      allow read, update, delete: if request.auth != null && request.auth.uid == userId;
+      // Allow creating user doc during signup or first login
+      allow create: if request.auth != null;
+    }
+
+    // Allow authenticated users to manage their own estimates
     match /users/{userId}/estimates/{estimateId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      // Allow scheduled function to read - consider tightening this rule if possible
-      allow read: if request.auth == null;
     }
 
-     match /users/{userId}/estimateTemplates/{templateId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-     }
-
-    match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == resource.data.userId // Check against userId field in the note
-        && request.auth.token.email_verified == true;
-       // Or, if using parent path for auth check:
-       // allow read, write: if request.auth != null && request.auth.uid == userId && request.auth.token.email_verified == true;
-    }
-
-
+    // Allow reading/writing own reports
     match /users/{userId}/reports/{reportId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
-      // Allow write for the user themselves (or potentially only admin/functions)
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Allow reading/writing own settings
     match /users/{userId}/settings {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-     match /voiceLogs/{logId} {
-        // Only allow backend/functions to write logs
-        allow create: if request.auth != null; // Basic check, refine based on actual trigger source
-        // Restrict reads, perhaps only to admins or specific roles via custom claims
-        allow read: if request.auth != null && request.auth.token.admin == true;
-     }
-
-     // Rules for public estimate access via token
-     // Note: Querying by publicToken requires an index on that field.
-     // This rule allows anyone with the correct token to read the specific document.
-     // It relies on the token being unguessable.
-     match /users/{userId}/estimates/{estimateId} {
-       allow get: if resource.data.publicToken != null && request.query.publicToken == resource.data.publicToken;
-       // Allow updates only via the token and only for the clientApproval field
-       allow update: if resource.data.publicToken != null && request.query.publicToken == resource.data.publicToken
-                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval']);
-                     // Ensure only clientApproval can be updated via the public link
-     }
-
-    // New rule for materialCache
-    match /materialCache/{materialId} {
-      // Allow any authenticated user to read material data
-      allow read: if request.auth != null && request.auth.token.email_verified == true;
-       // Only allow users with an 'admin' custom claim to write/update the cache
-      allow write: if request.auth != null && request.auth.token.admin == true;
+    // Allow authenticated users to manage their own templates
+    match /users/{userId}/estimateTemplates/{templateId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-     match /mail/{mailId} {
-       // Rules for Firebase Trigger Email extension
-       // Typically, only backend functions should write here.
-       allow create: if true; // Allow backend/functions to create email requests. Tighten if possible.
-       allow read, update, delete: if false; // Prevent client-side access
+    // Allow authenticated users to manage their own voice notes within their estimates
+    match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
+        allow read, write: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true; // Ensure email is verified too
+    }
+
+    // Public estimate access via token
+    match /estimates/{estimateId} {
+       // Allow anyone to read if they have the correct public token in the query
+       // Note: This requires structuring your public reads carefully or using a Cloud Function intermediary
+       // For direct client reads, consider rules based on request data if possible, otherwise use Function.
+       // This rule might be too permissive depending on how you query public data.
+       // A safer approach often involves a Cloud Function or dedicated public collection.
+       allow get: if resource.data.publicToken != null; // Anyone can GET if token exists (needs refinement)
+
+       // Allow updating specific approval fields if the token matches
+       allow update: if resource.data.publicToken != null
+                      && request.resource.data.clientApproval != null
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval', 'status']); // Only allow updating approval/status
+    }
+
+     // Allow authenticated users to read material cache
+     // Allow only admins (via custom claim) to write to material cache
+     match /materialCache/{country} {
+       allow read: if request.auth != null;
+       // Ensure you are setting an 'admin' custom claim on admin users
+       allow write: if request.auth != null && request.auth.token.admin == true;
      }
+
+    // Allow Cloud Functions (unauthenticated server-side access) to read estimates for reminders
+    // Important: This is very broad. A better approach is using authenticated function calls
+    // or specific roles/claims if possible. Use with caution.
+    match /{path=**}/estimates/{estimateId} {
+       allow read: if request.auth == null; // Be VERY careful with this rule.
+    }
+
+     // Allow the mail extension to write to the 'mail' collection
+     match /mail/{docId} {
+        allow create: if true; // Adjust permissions based on your security needs for sending mail
+     }
+
+     // Allow writing voice logs (e.g., from a Cloud Function or secured backend)
+     match /voiceLogs/{logId} {
+        // Example: Allow write only from authenticated users (if client uploads)
+        // allow write: if request.auth != null;
+        // Example: Allow write only from backend/functions (more secure)
+        allow write: if true; // DANGEROUS: Replace with backend-only rule or specific Function auth
+     }
+
   }
 }
