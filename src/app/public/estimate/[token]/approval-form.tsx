@@ -14,6 +14,7 @@ import type { Quote } from '@/types/quote';
 import { Loader2, Check, X } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { updateClientApproval } from '@/app/actions/estimateActions'; // Server action for updates
+import { Timestamp } from 'firebase/firestore'; // Import Timestamp
 
 
 interface ApprovalFormProps {
@@ -53,13 +54,16 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
       return;
     }
      if (approvalStatus === 'approved' && !signatureDataUrl) {
-       setError('Signature is required for approval.');
-       return;
+       // TODO: Make signature optional based on project requirements
+       // setError('Signature is required for approval.');
+       // return;
+       console.warn("Signature not provided for approval (optional).");
     }
 
     setIsLoading(true);
 
     try {
+        // Use the Server Action
         const result = await updateClientApproval({
             userId,
             estimateId,
@@ -70,7 +74,6 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
                 clientComment: clientComment.trim() || null,
                 // Only send signature if approved
                 clientSignatureUrl: approvalStatus === 'approved' ? signatureDataUrl : null,
-                // approvedAt will be set server-side
             },
         });
 
@@ -92,7 +95,31 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
     }
   };
 
-  // If already approved/rejected or success message is shown, don't render the form
+  // Check the initial status passed from the parent server component
+  if (currentApproval?.status === 'approved') {
+     return (
+         <Alert variant="default" className="bg-green-50 border-green-200 text-green-800">
+             <Check className="h-4 w-4" />
+             <AlertTitle>Estimate Approved</AlertTitle>
+             <AlertDescription>
+                This estimate was approved on {currentApproval.approvedAt instanceof Date ? currentApproval.approvedAt.toLocaleDateString() : 'N/A'} by {currentApproval.clientName}. Thank you!
+             </AlertDescription>
+         </Alert>
+     );
+  }
+  if (currentApproval?.status === 'rejected') {
+      return (
+         <Alert variant="destructive">
+             <X className="h-4 w-4"/>
+             <AlertTitle>Estimate Rejected</AlertTitle>
+              <AlertDescription>
+                This estimate was rejected{currentApproval.approvedAt instanceof Date ? ` on ${currentApproval.approvedAt.toLocaleDateString()}` : ''} by {currentApproval.clientName}.
+              </AlertDescription>
+         </Alert>
+     );
+  }
+
+  // If successfully submitted, show success message and hide form
   if (success) {
      return (
          <Alert variant="default" className="bg-green-50 border-green-200 text-green-800">
@@ -164,14 +191,14 @@ export function ApprovalForm({ estimateId, userId, currentApproval, publicToken 
       {/* Signature (Required if Approved) */}
        {approvalStatus === 'approved' && (
         <div className="space-y-2">
-           <Label>Signature <span className="text-destructive">*</span></Label>
-          <SignaturePad onSave={handleSignatureSave} width={400} height={150} backgroundColor="hsl(var(--input))" />
+           <Label>Signature {/* TODO: Add * if signature is mandatory */} </Label>
+          <SignaturePad onSave={handleSignatureSave} width={400} height={150} />
            <p className="text-xs text-muted-foreground">Please sign above to confirm approval.</p>
         </div>
       )}
 
       {/* Submit Button */}
-      <Button type="submit" className="w-full" disabled={isLoading}>
+      <Button type="submit" className="w-full" disabled={isLoading || !approvalStatus || !clientName.trim()}>
         {isLoading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...

@@ -8,7 +8,7 @@ interface SignaturePadProps {
   onSave: (dataUrl: string) => void;
   width?: number;
   height?: number;
-  backgroundColor?: string;
+  backgroundColor?: string; // Allow setting background color via prop
   penColor?: string;
   penWidth?: number;
 }
@@ -17,8 +17,8 @@ export default function SignaturePad({
   onSave,
   width = 300,
   height = 150,
-  backgroundColor = 'white', // Use CSS variable or direct value
-  penColor = 'black', // Use CSS variable or direct value
+  backgroundColor = 'hsl(var(--input))', // Default to input background HSL variable
+  penColor = 'hsl(var(--foreground))', // Default to foreground HSL variable
   penWidth = 2,
 }: SignaturePadProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -50,6 +50,7 @@ export default function SignaturePad({
 
   // Start drawing
   const startDrawing = (event: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+     event.preventDefault(); // Prevent scrolling on touch devices
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     const pos = getPosition(event.nativeEvent);
@@ -62,6 +63,7 @@ export default function SignaturePad({
 
   // Draw
   const draw = (event: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+     event.preventDefault(); // Prevent scrolling on touch devices
     if (!isDrawing) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
@@ -74,7 +76,8 @@ export default function SignaturePad({
   };
 
   // Stop drawing
-  const stopDrawing = () => {
+  const stopDrawing = (event: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+     event.preventDefault(); // Prevent scrolling on touch devices
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!ctx) return;
@@ -92,7 +95,7 @@ export default function SignaturePad({
     if (ctx) {
       ctx.clearRect(0, 0, width, height);
       // Re-apply background color if needed
-      ctx.fillStyle = backgroundColor;
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg').trim() || backgroundColor;
       ctx.fillRect(0, 0, width, height);
        setIsEmpty(true); // Mark canvas as empty
     }
@@ -116,11 +119,24 @@ export default function SignaturePad({
   // Initialize canvas on mount
   useEffect(() => {
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = backgroundColor;
+      // Get computed styles for colors to respect themes
+       const computedBgColor = getComputedStyle(document.documentElement).getPropertyValue(backgroundColor.startsWith('hsl') ? '--input' : backgroundColor).trim();
+       const computedPenColor = getComputedStyle(document.documentElement).getPropertyValue(penColor.startsWith('hsl') ? '--foreground' : penColor).trim();
+
+      // Set canvas context properties
+      canvas.width = width * (window.devicePixelRatio || 1); // Adjust for device pixel ratio
+      canvas.height = height * (window.devicePixelRatio || 1);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1); // Scale context
+
+      ctx.fillStyle = computedBgColor || 'white'; // Fallback to white
       ctx.fillRect(0, 0, width, height);
-      ctx.strokeStyle = penColor;
+      ctx.strokeStyle = computedPenColor || 'black'; // Fallback to black
       ctx.lineWidth = penWidth;
       ctx.lineCap = 'round'; // Makes lines smoother
       ctx.lineJoin = 'round';
@@ -131,10 +147,9 @@ export default function SignaturePad({
     <div className="flex flex-col items-center space-y-2">
       <canvas
         ref={canvasRef}
-        width={width}
-        height={height}
-        className="border border-input rounded-md cursor-crosshair touch-none bg-[var(--canvas-bg)]"
-        style={{ '--canvas-bg': backgroundColor } as React.CSSProperties}
+        // Width and height are set in useEffect to handle devicePixelRatio
+        className="border border-input rounded-md cursor-crosshair touch-none bg-[var(--canvas-bg)]" // Use CSS variable for background
+        style={{ '--canvas-bg': backgroundColor } as React.CSSProperties} // Pass HSL variable or direct color
         onMouseDown={startDrawing}
         onMouseMove={draw}
         onMouseUp={stopDrawing}
@@ -142,14 +157,16 @@ export default function SignaturePad({
         onTouchStart={startDrawing}
         onTouchMove={draw}
         onTouchEnd={stopDrawing}
+        onTouchCancel={stopDrawing} // Handle touch cancel
       />
       <div className="flex gap-2">
         <Button variant="outline" onClick={clearCanvas} size="sm">
            <Eraser className="mr-1 h-4 w-4" /> Clear
         </Button>
-        <Button onClick={handleSave} size="sm" disabled={isEmpty}>
+        {/* Save button is currently internal, remove if parent controls save */}
+        {/* <Button onClick={handleSave} size="sm" disabled={isEmpty}>
            <Save className="mr-1 h-4 w-4" /> Save Signature
-        </Button>
+        </Button> */}
       </div>
     </div>
   );

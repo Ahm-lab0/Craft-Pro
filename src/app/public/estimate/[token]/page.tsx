@@ -3,71 +3,94 @@
 import { getFirebaseAdminApp } from "@/lib/firebase/server"; // Use admin SDK for server-side fetches
 import { getFirestore } from 'firebase-admin/firestore'; // Use admin Firestore
 import { notFound } from "next/navigation";
-import { ApprovalForm } from "./approval-form"; // Needs to be created
+import { ApprovalForm } from "./approval-form"; // Client component for interaction
 import type { Quote, EstimateItem } from '@/types/quote'; // Import types
 import { Badge } from "@/components/ui/badge"; // Import Badge
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card
+import { Timestamp as AdminTimestamp } from 'firebase-admin/firestore'; // Import Admin Timestamp
 
-// Helper function to fetch estimate by token
-async function getEstimateByToken(token: string): Promise<(Quote & { id: string }) | null> {
+
+// Helper function to fetch estimate by token using Admin SDK
+async function getEstimateByToken(token: string): Promise<(Quote & { userId: string }) | null> {
+  if (!token) return null;
+
   try {
-    const adminApp = getFirebaseAdminApp();
+    const adminApp = getFirebaseAdminApp(); // Ensures Admin SDK is initialized
     const db = getFirestore(adminApp);
 
-    // Query the 'estimates' collection group
+    console.log(`[Server Fetch] Querying for estimate with publicToken: ${token}`);
+    // Query the 'estimates' collection group across all users
     const estimatesRef = db.collectionGroup('estimates');
     const snapshot = await estimatesRef.where('publicToken', '==', token).limit(1).get();
 
     if (snapshot.empty) {
-      console.log(`No estimate found with publicToken: ${token}`);
+      console.log(`[Server Fetch] No estimate found with publicToken: ${token}`);
       return null;
     }
 
     const doc = snapshot.docs[0];
     const data = doc.data();
+    console.log(`[Server Fetch] Found estimate doc ID: ${doc.id}, path: ${doc.ref.path}`);
 
-    // Find the user ID from the document path (users/{userId}/estimates/{estimateId})
+    // Extract user ID from the document path (e.g., users/{userId}/estimates/{estimateId})
     const userId = doc.ref.parent.parent?.id;
     if (!userId) {
-        console.error(`Could not determine user ID for estimate ${doc.id}`);
+        console.error(`[Server Fetch] Could not determine user ID for estimate ${doc.id}`);
         return null; // Cannot proceed without user context for the form
     }
+    console.log(`[Server Fetch] Determined userId: ${userId}`);
 
     // Convert Firestore Timestamps if necessary
     let approvedAtDate: Date | null = null;
-    if (data.clientApproval?.approvedAt?.toDate) {
+    if (data.clientApproval?.approvedAt && data.clientApproval.approvedAt instanceof AdminTimestamp) {
         approvedAtDate = data.clientApproval.approvedAt.toDate();
+        console.log("[Server Fetch] Converted approvedAt timestamp to Date:", approvedAtDate);
     } else if (data.clientApproval?.approvedAt instanceof Date) {
-        approvedAtDate = data.clientApproval.approvedAt;
+        approvedAtDate = data.clientApproval.approvedAt; // Already a Date (less likely from Admin SDK)
     }
 
-    const estimateData: Quote & { id: string } = {
+    const createdAtDate: Date = (data.createdAt && data.createdAt instanceof AdminTimestamp)
+        ? data.createdAt.toDate()
+        : new Date(); // Fallback
+
+     // Type assertion for items
+     const items: EstimateItem[] = Array.isArray(data.items) ? data.items.map((item: any) => ({
+        id: item.id || `item-${Math.random()}`, // Ensure ID exists
+        type: item.type || 'UNKNOWN',
+        description: item.description || 'N/A',
+        quantity: typeof item.quantity === 'number' ? item.quantity : null,
+        unitCost: typeof item.unitCost === 'number' ? item.unitCost : null,
+        total: typeof item.total === 'number' ? item.total : null,
+     })) : [];
+
+
+    const estimateData: Quote & { userId: string } = {
         id: doc.id, // The estimate document ID
+        userId: userId, // Pass user ID needed for the form submission path
         clientName: data.clientName || 'N/A',
         description: data.description || '',
         total: typeof data.total === 'number' ? data.total : 0,
         status: data.status || 'draft',
-        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
-        items: data.items || [],
+        createdAt: createdAtDate,
+        items: items,
+        // Client Approval structure might differ slightly depending on how it's saved
         clientApproval: data.clientApproval ? {
             status: data.clientApproval.status || 'pending',
-            approvedAt: approvedAtDate,
+            approvedAt: approvedAtDate, // Use the potentially converted Date object
             clientName: data.clientApproval.clientName || '',
             clientComment: data.clientApproval.clientComment || null,
             clientSignatureUrl: data.clientApproval.clientSignatureUrl || null,
-        } : {
+        } : { // Default structure if clientApproval doesn't exist
             status: 'pending', approvedAt: null, clientName: '', clientComment: null, clientSignatureUrl: null
         },
         publicToken: data.publicToken || token,
-        // Include the user ID which is needed for the form submission path
-        userId: userId,
     };
 
     return estimateData;
 
   } catch (error) {
-    console.error(`Error fetching estimate by token ${token}:`, error);
-    return null;
+    console.error(`[Server Fetch] Error fetching estimate by token ${token}:`, error);
+    return null; // Return null on error
   }
 }
 
@@ -76,8 +99,10 @@ export default async function PublicEstimatePage({ params }: { params: { token: 
   const estimate = await getEstimateByToken(params.token);
 
   if (!estimate) {
+    console.log(`PublicEstimatePage: Estimate not found for token: ${params.token}`);
     return notFound(); // Return 404 if estimate not found or error occurred
   }
+  console.log(`PublicEstimatePage: Rendering estimate ID: ${estimate.id} for user: ${estimate.userId}`);
 
   // Helper to get badge variant based on status
   const getStatusBadgeVariant = (status?: Quote['clientApproval']['status']): "default" | "secondary" | "destructive" | "outline" => {
@@ -104,6 +129,10 @@ export default async function PublicEstimatePage({ params }: { params: { token: 
                     <div className="flex justify-between items-center">
                         <span className="font-semibold text-muted-foreground">Client:</span>
                         <span className="font-medium">{estimate.clientName}</span>
+                    </div>
+                     <div className="flex justify-between items-center">
+                        <span className="font-semibold text-muted-foreground">Estimate ID:</span>
+                        <span className="text-sm font-mono text-muted-foreground">{estimate.id}</span>
                     </div>
                     <div className="flex justify-between items-center">
                         <span className="font-semibold text-muted-foreground">Description:</span>
@@ -140,50 +169,17 @@ export default async function PublicEstimatePage({ params }: { params: { token: 
 
                  {/* Approval Status / Form Section */}
                  <div className="border-t pt-6">
-                     {estimate.clientApproval?.status === 'approved' && (
-                         <Badge variant="default" className="text-lg px-4 py-2 w-full justify-center">
-                             Estimate Approved on {estimate.clientApproval.approvedAt?.toLocaleDateString()}
-                         </Badge>
-                     )}
-                      {estimate.clientApproval?.status === 'rejected' && (
-                         <Badge variant="destructive" className="text-lg px-4 py-2 w-full justify-center">
-                             Estimate Rejected on {estimate.clientApproval.approvedAt?.toLocaleDateString()}
-                         </Badge>
-                     )}
-                     {/* Render ApprovalForm only if status is pending */}
-                     {estimate.clientApproval?.status === 'pending' && (
-                         <ApprovalForm
-                             estimateId={estimate.id}
-                             userId={estimate.userId} // Pass user ID needed for the update path
-                             currentApproval={estimate.clientApproval}
-                             publicToken={estimate.publicToken || params.token} // Pass token for validation
-                         />
-                     )}
+                     {/* Pass the necessary props to the client component */}
+                     {/* Note: 'currentApproval' might be null/undefined initially */}
+                     <ApprovalForm
+                         estimateId={estimate.id}
+                         userId={estimate.userId} // Pass user ID needed for the update path
+                         currentApproval={estimate.clientApproval} // Pass the whole approval object
+                         publicToken={estimate.publicToken || params.token} // Pass token for validation
+                     />
                 </div>
             </CardContent>
         </Card>
     </div>
   );
 }
-
-// Ensure the ApprovalForm component exists in the same directory or update the import path.
-// Ensure Firestore rules allow unauthenticated reads based on the publicToken.
-// Example Firestore Rule (adjust based on your structure):
-/*
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Allow reading a specific estimate via token (unauthenticated)
-    match /users/{userId}/estimates/{estimateId} {
-      allow read: if resource.data.publicToken == request.query.token; // Example for query param? Or match path? Needs careful consideration.
-                                                                    // A Cloud Function might be safer to mediate public access.
-      // Existing rules for authenticated users
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    // ... other rules
-  }
-}
-*/
-// A safer approach might be an HTTP Cloud Function that takes the token, fetches the estimate,
-// and returns the data, avoiding direct unauthenticated Firestore reads based on a token.
-// The update would also likely go through a function or secured API route.

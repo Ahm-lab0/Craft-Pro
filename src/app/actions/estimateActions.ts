@@ -2,7 +2,7 @@
 'use server';
 
 import { getFirebaseAdminApp } from "@/lib/firebase/server";
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, Timestamp as AdminTimestamp } from 'firebase-admin/firestore'; // Use Admin Timestamp
 import { revalidatePath } from 'next/cache'; // To potentially refresh cached pages
 
 interface UpdateApprovalInput {
@@ -51,49 +51,58 @@ interface UpdateResult {
 
 export async function updateClientApproval(input: UpdateApprovalInput): Promise<UpdateResult> {
     const { userId, estimateId, publicToken, approvalData } = input;
+     console.log(`[Server Action] updateClientApproval called for estimate ${estimateId}, user ${userId}`);
 
     if (!userId || !estimateId || !publicToken || !approvalData || !approvalData.status || !approvalData.clientName) {
+        console.error("[Server Action] Missing required approval information.", input);
         return { success: false, error: 'Missing required approval information.' };
     }
 
     try {
-        const adminApp = getFirebaseAdminApp();
+        const adminApp = getFirebaseAdminApp(); // Ensure admin app is initialized
         const db = getFirestore(adminApp);
 
-        // 1. Fetch the estimate document
+        // 1. Fetch the estimate document using the provided userId and estimateId
         const estimateRef = db.doc(`users/${userId}/estimates/${estimateId}`);
+        console.log(`[Server Action] Fetching estimate from path: ${estimateRef.path}`);
         const estimateSnap = await estimateRef.get();
 
         if (!estimateSnap.exists) {
+             console.error(`[Server Action] Estimate not found at path: ${estimateRef.path}`);
             return { success: false, error: 'Estimate not found.' };
         }
 
         const estimateData = estimateSnap.data();
+        console.log("[Server Action] Estimate data found.");
 
         // 2. Validate the public token
         if (estimateData?.publicToken !== publicToken) {
-            console.warn(`Token mismatch for estimate ${estimateId}. Provided: ${publicToken}, Expected: ${estimateData?.publicToken}`);
+            console.warn(`[Server Action] Token mismatch for estimate ${estimateId}. Provided: ${publicToken}, Expected: ${estimateData?.publicToken}`);
             return { success: false, error: 'Invalid or expired link.' };
         }
+        console.log("[Server Action] Public token validated successfully.");
 
-        // 3. Check if already approved/rejected
+        // 3. Check if already approved/rejected (using clientApproval sub-object)
+        // Allow updates only if status is 'pending'
         if (estimateData?.clientApproval?.status !== 'pending') {
+             console.warn(`[Server Action] Estimate ${estimateId} already has status: ${estimateData?.clientApproval?.status}. Update aborted.`);
              return { success: false, error: `Estimate has already been ${estimateData?.clientApproval?.status}.` };
         }
 
         // 4. Prepare update data
+        // Use dot notation to update specific fields within the clientApproval map
         const updatePayload: any = {
             'clientApproval.status': approvalData.status,
-            'clientApproval.approvedAt': FieldValue.serverTimestamp(), // Use server timestamp
+            'clientApproval.approvedAt': FieldValue.serverTimestamp(), // Use Firestore server timestamp
             'clientApproval.clientName': approvalData.clientName,
             'clientApproval.clientComment': approvalData.clientComment,
-            // Update overall status if approved/rejected via this mechanism
-            'status': approvalData.status, // e.g., set main status to 'accepted' or 'rejected'
+            // Update overall status based on approval status
+            'status': approvalData.status === 'approved' ? 'accepted' : (approvalData.status === 'rejected' ? 'rejected' : estimateData?.status), // Update main status
         };
 
-        // Handle signature upload if approved
+        // Handle signature upload/storage if approved and signature provided
         if (approvalData.status === 'approved' && approvalData.clientSignatureUrl) {
-             console.warn("Signature upload to Storage is not yet implemented. Storing Data URL directly (not recommended for production).");
+             console.warn("[Server Action] Signature upload to Storage is not yet implemented. Storing Data URL directly (not recommended for production).");
              // Placeholder: Store data URL directly. Replace with upload logic.
              updatePayload['clientApproval.clientSignatureUrl'] = approvalData.clientSignatureUrl;
             // Uncomment and use when upload function is ready:
@@ -101,29 +110,31 @@ export async function updateClientApproval(input: UpdateApprovalInput): Promise<
             // if (uploadedSignatureUrl) {
             //     updatePayload['clientApproval.clientSignatureUrl'] = uploadedSignatureUrl;
             // } else {
-            //     // Decide how to handle upload failure - maybe proceed without signature URL?
             //     console.error("Signature upload failed, proceeding without signature URL.");
-            //     updatePayload['clientApproval.clientSignatureUrl'] = null; // Or keep previous value?
+            //     updatePayload['clientApproval.clientSignatureUrl'] = null;
             // }
         } else {
-             updatePayload['clientApproval.clientSignatureUrl'] = null; // Ensure it's null if not approved or no signature provided
+             // Ensure signature URL is null if not approved or not provided
+             updatePayload['clientApproval.clientSignatureUrl'] = null;
         }
 
+        console.log(`[Server Action] Preparing to update estimate ${estimateId} with payload:`, updatePayload);
 
         // 5. Perform the update
         await estimateRef.update(updatePayload);
 
-        console.log(`Client approval status updated for estimate ${estimateId} to ${approvalData.status}`);
+        console.log(`[Server Action] Client approval status updated successfully for estimate ${estimateId} to ${approvalData.status}`);
 
-        // 6. Revalidate the path if using ISR/SSR for the public page
+        // 6. Revalidate the path for the public page and potentially the estimates list
+        // Use the actual token for the public path
         revalidatePath(`/public/estimate/${publicToken}`);
-        // Also revalidate the main estimates page if needed
-        revalidatePath(`/estimates`);
+        revalidatePath(`/estimates`); // Revalidate the main estimates list for the user
+        console.log(`[Server Action] Revalidated paths: /public/estimate/${publicToken} and /estimates`);
 
         return { success: true };
 
     } catch (error: any) {
-        console.error(`Error updating client approval for estimate ${estimateId}:`, error);
+        console.error(`[Server Action] Error updating client approval for estimate ${estimateId}:`, error);
         return { success: false, error: error.message || 'An internal server error occurred.' };
     }
 }
