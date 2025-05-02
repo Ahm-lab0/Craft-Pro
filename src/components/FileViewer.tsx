@@ -1,208 +1,267 @@
 // components/FileViewer.tsx
 "use client";
-import React, { useEffect, useState } from 'react'; // Import React
-import { FileManager } from '@/services/file-manager'; // Assuming this exists and works
-import { PDFViewer } from './PDFViewer'; // Import the PDFViewer component
-import { DXFViewer } from './DXFViewer'; // Import the DXFViewer component
-import { Button } from './ui/button';
-import { Skeleton } from './ui/skeleton'; // For loading state
-import { Alert, AlertDescription, AlertTitle } from './ui/alert'; // For error state
-import { AlertCircle, FileDown, Loader2 } from 'lucide-react'; // For error state and download icon
+import React, { useEffect, useState } from 'react'; // Import React, useState, useEffect
+import { useFileMetadata } from '@/hooks/useFileMetadata'; // Corrected import path
+import type { FileMetadata } from '@/types/file-metadata'; // Import type
+import { DXFViewer } from './DXFViewer';
+import { PDFViewer } from './PDFViewer';
+import { Button } from './ui/button'; // Import ShadCN Button
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"; // Import ShadCN Select
+import { Skeleton } from './ui/skeleton'; // Import Skeleton
+import { Alert, AlertDescription, AlertTitle } from './ui/alert'; // Import Alert
+import { AlertCircle, FilePlus, UploadCloud, History, Loader2 } from 'lucide-react'; // Import icons
+import { db, AppDB } from '@/lib/db'; // Import db and AppDB type
+import { useToast } from '@/hooks/use-toast'; // Import useToast
 
-// Helper function to convert base64 data URI to ArrayBuffer (kept for localStorage fallback)
-function dataUriToArrayBuffer(dataUri: string): ArrayBuffer | null {
-  try {
-    const byteString = atob(dataUri.split(',')[1]);
-    const ab = new ArrayBuffer(byteString.length);
-    const ia = new Uint8Array(ab);
-    for (let i = 0; i < byteString.length; i++) {
-      ia[i] = byteString.charCodeAt(i);
-    }
-    return ab;
-  } catch (error) {
-    console.error("Error converting data URI to ArrayBuffer:", error);
-    return null;
-  }
-}
+// Add type alias for FileSystemFileHandle if needed
+// declare global {
+//     interface FileSystemFileHandle { }
+// }
 
 
 export function FileViewer({ projectId }: { projectId: string }) {
-  const [file, setFile] = useState<File | null>(null); // Store the File object
-  const [fileContent, setFileContent] = useState<ArrayBuffer | null>(null); // Keep ArrayBuffer for download fallback
-  const [fileType, setFileType] = useState<string | null>(null); // Store file type
-  const [fileName, setFileName] = useState<string | null>(null); // Store file name
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { metadata, addFile, updateFileVersion, loading: loadingMetadata, error: metadataError } = useFileMetadata(projectId);
+  const [selectedFileMeta, setSelectedFileMeta] = useState<FileMetadata | null>(null);
+  const [selectedVersionKey, setSelectedVersionKey] = useState<string | null>(null);
+  const [fileHandle, setFileHandle] = useState<FileSystemFileHandle | null>(null);
+  const [isLoadingHandle, setIsLoadingHandle] = useState(false);
+  const [handleError, setHandleError] = useState<string | null>(null);
+  const { toast } = useToast();
 
+
+  // Effect to load the handle when selectedFileMeta or selectedVersionKey changes
   useEffect(() => {
-    let isMounted = true; // Track mount status for async operations
-    const loadFile = async () => {
-      setError(null);
-      setLoading(true);
-      setFile(null);
-      setFileContent(null);
-      setFileType(null);
-      setFileName(null);
+    const loadFileHandle = async () => {
+      if (!selectedFileMeta || !selectedVersionKey) {
+        setFileHandle(null); // Clear handle if no version selected
+        return;
+      }
+
+      setIsLoadingHandle(true);
+      setHandleError(null);
+      setFileHandle(null); // Clear previous handle
 
       try {
-        // --- Try File System Access API first ---
-        if (typeof window !== 'undefined' && 'showOpenFilePicker' in window && FileManager.getFileReference) {
-          const handle = await FileManager.getFileReference(projectId) as FileSystemFileHandle | null;
-          if (handle && isMounted) {
-             console.log(`File handle found for project ${projectId}, verifying permission...`);
-            // Check and request permission IF NEEDED. Handle potential errors.
-            if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
+        const localDb = db as AppDB; // Cast db instance
+        if (!localDb.isOpen()) {
+            await localDb.open(); // Ensure DB is open
+        }
+        const handleRecord = await localDb.fileHandles.get(selectedVersionKey);
+        if (!handleRecord || !handleRecord.handle) {
+          // Handle might not be stored, or record doesn't exist
+          // Try to get the initial handle if version 1 is selected and metadata exists
+          if (selectedFileMeta.versions[0]?.storageKey === selectedVersionKey) {
+               console.warn("Handle not found in IndexedDB for key", selectedVersionKey, " - this might happen if handle storage isn't implemented or failed.");
+               // Attempt recovery? Prompt user to re-select?
+               // For now, set error.
+               throw new Error('File handle not found in local storage. Please re-import the file.');
+          } else {
+            throw new Error(`File handle for version key ${selectedVersionKey} not found.`);
+          }
+        }
+
+         // Check and request permission if needed
+         const handle = handleRecord.handle as FileSystemFileHandle;
+         if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
               if (await handle.requestPermission({ mode: 'read' }) !== 'granted') {
                 throw new Error('Read permission for the file was denied.');
               }
-            }
-            const loadedFile = await handle.getFile();
-            if (isMounted) {
-                setFile(loadedFile); // Store the File object (needed for DXFViewer and PDFViewer)
-                const determinedType = loadedFile.name.toLowerCase().endsWith('.dxf') ? 'dxf' : loadedFile.type;
-                setFileType(determinedType);
-                setFileName(loadedFile.name);
-                // Load ArrayBuffer for potential download fallback
-                const buffer = await loadedFile.arrayBuffer();
-                setFileContent(buffer);
-                console.log(`File loaded via File System Access API: ${loadedFile.name}, Type: ${determinedType}`);
-                setLoading(false);
-                return; // Exit if loaded successfully via API
-            }
-          } else {
-             console.log(`No file handle found for project ${projectId} via API or FileManager not available.`);
-          }
-        } else {
-             console.log("File System Access API not supported or FileManager not ready, checking fallback.");
-        }
-
-        // --- Fallback to localStorage ---
-        if (isMounted) {
-            const storedDataType = localStorage.getItem(`fallback_project_${projectId}_type`);
-            const storedDataName = localStorage.getItem(`fallback_project_${projectId}_name`);
-            const storedDataUri = localStorage.getItem(`fallback_project_${projectId}_data`);
-
-            if (storedDataType && storedDataUri && storedDataName) {
-                const buffer = dataUriToArrayBuffer(storedDataUri);
-                if (buffer) {
-                    const determinedType = storedDataName.toLowerCase().endsWith('.dxf') ? 'dxf' : storedDataType;
-                    setFileType(determinedType);
-                    setFileName(storedDataName);
-                    setFileContent(buffer); // Set the buffer for PDFViewer (via conversion to Blob/File) or download
-                    // Convert buffer back to File for PDFViewer/DXFViewer (if possible)
-                    const blob = new Blob([buffer], { type: determinedType });
-                    const fallbackFile = new File([blob], storedDataName, { type: determinedType });
-                    setFile(fallbackFile); // Create a File object from the buffer
-                    console.log(`File loaded via localStorage fallback: ${storedDataName}, Type: ${determinedType}`);
-                } else {
-                     throw new Error("Failed to convert stored data URI to buffer.");
-                }
-            } else {
-                console.log(`No file data found for project ${projectId} in localStorage.`);
-                // No file found either way
-            }
-        }
-
-      } catch (err: any) {
-         if (isMounted) {
-            console.error("Error loading file:", err);
-            setError(`Failed to load file: ${err.message}`);
          }
+
+        setFileHandle(handle); // Set the retrieved handle
+      } catch (e: any) {
+        console.error("Error loading file handle:", e);
+        setHandleError(`Failed to load file version: ${e.message}`);
+         toast({ title: "Error Loading File", description: `Could not load file handle: ${e.message}`, variant: "destructive" });
       } finally {
-          if (isMounted) {
-            setLoading(false);
-          }
+        setIsLoadingHandle(false);
       }
     };
 
-    if (projectId) {
-      loadFile();
+    loadFileHandle();
+  }, [selectedFileMeta, selectedVersionKey]); // Re-run when selection changes
+
+  // Effect to auto-select the latest version when a file is selected
+   useEffect(() => {
+    if (selectedFileMeta && selectedFileMeta.versions.length > 0) {
+      // Find the latest version (or currentVersion if available)
+      const latestVersion = selectedFileMeta.versions.find(v => v.version === selectedFileMeta.currentVersion) ||
+                            selectedFileMeta.versions[selectedFileMeta.versions.length - 1];
+      setSelectedVersionKey(latestVersion.storageKey);
     } else {
-      setError("Project ID is missing.");
-      setLoading(false);
+      setSelectedVersionKey(null); // Clear if no file selected or no versions
+       setFileHandle(null); // Clear handle if no file selected
     }
+   }, [selectedFileMeta]); // Re-run only when the selected file metadata changes
 
-    return () => { isMounted = false; } // Cleanup function for async operations
-
-  }, [projectId]); // Rerun when projectId changes
-
-  if (loading) {
-      return (
-        <div className="border rounded-lg p-4 shadow-sm min-h-[300px] flex items-center justify-center bg-muted">
-            <Loader2 className="h-6 w-6 animate-spin mr-3" />
-            <span className="text-muted-foreground">Loading attached file...</span>
-        </div>
-      );
-  }
-
-  if (error) {
-      return (
-          <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Error Loading File</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-          </Alert>
-      );
-  }
-
-  if (!file) { // Primarily check if File object is available for viewers
-      return (
-          <div className="border rounded-lg p-4 shadow-sm text-center text-muted-foreground min-h-[100px] flex items-center justify-center">
-              No file attached or loaded for this project.
-          </div>
-      );
-  }
-
-  const handleDownload = () => {
-     // Prefer File object for accurate type, fallback to stored type/buffer
-     if (file) {
-         const url = URL.createObjectURL(file);
-         const a = document.createElement('a');
-         a.href = url;
-         a.download = file.name;
-         document.body.appendChild(a);
-         a.click();
-         document.body.removeChild(a);
-         URL.revokeObjectURL(url);
-     } else if (fileContent) { // Fallback if File object creation failed but buffer exists
-         const blob = new Blob([fileContent], { type: fileType || 'application/octet-stream' });
-         const url = URL.createObjectURL(blob);
-         const a = document.createElement('a');
-         a.href = url;
-         a.download = fileName || `download_${projectId}`;
-         document.body.appendChild(a);
-         a.click();
-         document.body.removeChild(a);
-         URL.revokeObjectURL(url);
-     } else {
-         alert("No file data available to download.");
-     }
-  }
-
-  // Determine which viewer to render based on File object
-  const renderViewer = () => {
-      if (fileType === 'application/pdf') {
-        return <PDFViewer file={file} />; // Pass File object
-      } else if (fileType === 'dxf') {
-          return <DXFViewer file={file} />; // Pass File object
-      } else {
-         // Fallback for other types
-        return (
-            <div className="text-center p-4 bg-secondary rounded-md min-h-[200px] flex flex-col items-center justify-center">
-                <p className="text-sm text-muted-foreground mb-3">Preview not available for this file type ({fileType || 'unknown'}).</p>
-                <Button onClick={handleDownload} variant="outline" size="sm">
-                    <FileDown className="mr-2 h-4 w-4"/>
-                    Download File
-                </Button>
-            </div>
-        );
-      }
+  const handleFileAdd = async () => {
+    try {
+       if (!window.showOpenFilePicker) {
+         toast({ title: "Browser Not Supported", description: "File System Access API is required.", variant: "destructive"});
+         return;
+       }
+      const [handle] = await window.showOpenFilePicker({
+        types: [
+          { description: 'DXF Files', accept: { 'application/dxf': ['.dxf'], 'image/vnd.dxf': ['.dxf'] } },
+          { description: 'PDF Files', accept: { 'application/pdf': ['.pdf'] } }
+        ],
+         multiple: false,
+      });
+      await addFile(handle); // Use the hook function
+       toast({ title: "File Added", description: `Metadata for ${handle.name} created.` });
+    } catch (err: any) {
+        if (err.name !== 'AbortError') { // Don't show error if user cancelled
+            console.error('Error adding file:', err);
+            toast({ title: "Error Adding File", description: err.message || "Could not add file.", variant: "destructive" });
+        }
+    }
   };
 
+  const handleUpdateVersion = async () => {
+    if (!selectedFileMeta) return;
+    try {
+       if (!window.showOpenFilePicker) {
+         toast({ title: "Browser Not Supported", description: "File System Access API is required.", variant: "destructive"});
+         return;
+       }
+      const [handle] = await window.showOpenFilePicker({
+        types: [ // Restrict to the same type as the original file if possible
+            selectedFileMeta.type === 'dxf'
+                ? { description: 'DXF Files', accept: { 'application/dxf': ['.dxf'], 'image/vnd.dxf': ['.dxf'] } }
+                : { description: 'PDF Files', accept: { 'application/pdf': ['.pdf'] } }
+        ],
+         multiple: false,
+      });
+      await updateFileVersion(selectedFileMeta.id, handle); // Use the hook function
+      toast({ title: "Version Updated", description: `New version added for ${handle.name}.` });
+      // State will update via the hook's effect triggering a reload
+    } catch (err: any) {
+       if (err.name !== 'AbortError') {
+         console.error('Error updating file version:', err);
+         toast({ title: "Error Updating Version", description: err.message || "Could not update file version.", variant: "destructive" });
+       }
+    }
+  };
+
+  const renderViewer = () => {
+    if (isLoadingHandle) {
+       return <div className="flex items-center justify-center p-4 min-h-[200px]"><Loader2 className="h-6 w-6 animate-spin mr-2" /> Loading file version...</div>;
+    }
+    if (handleError) {
+       return <Alert variant="destructive"><AlertCircle className="h-4 w-4"/><AlertTitle>Load Error</AlertTitle><AlertDescription>{handleError}</AlertDescription></Alert>;
+    }
+     if (!fileHandle) {
+        return <div className="text-center p-4 text-muted-foreground">Select a file and version to view.</div>;
+    }
+    if (!selectedFileMeta) return null; // Should not happen if fileHandle exists
+
+    if (selectedFileMeta.type === 'dxf') {
+      return <DXFViewer fileHandle={fileHandle} />;
+    } else if (selectedFileMeta.type === 'pdf') {
+      return <PDFViewer fileHandle={fileHandle} />;
+    } else {
+       return <Alert variant="warning"><AlertTitle>Unsupported File Type</AlertTitle><AlertDescription>Cannot preview this file type.</AlertDescription></Alert>;
+    }
+  };
+
+
   return (
-    <div className="border rounded-lg p-4 shadow-sm space-y-3 bg-card text-card-foreground">
-      <h4 className="text-md font-semibold">Attached File: {fileName || file.name || 'Unknown File'}</h4>
-      {renderViewer()}
+    <div className="space-y-4">
+      {/* Action Button */}
+      <Button onClick={handleFileAdd} variant="outline">
+        <FilePlus className="mr-2 h-4 w-4" /> Add Project File
+      </Button>
+
+       {/* Error Loading Metadata */}
+       {metadataError && (
+            <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Error Loading File List</AlertTitle>
+                <AlertDescription>{metadataError.message || "Could not load file metadata."}</AlertDescription>
+            </Alert>
+       )}
+
+      {/* File List and Viewer Layout */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {/* File List Sidebar */}
+        <div className="col-span-1 border rounded-lg p-2 h-fit shadow-sm bg-card">
+          <h3 className="font-semibold mb-2 text-sm px-1 text-card-foreground">Project Files</h3>
+          {loadingMetadata ? (
+              <div className="space-y-1">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+              </div>
+          ) : metadata.length === 0 && !metadataError ? (
+               <p className="text-xs text-muted-foreground px-1 text-center py-2">No files added yet.</p>
+          ) : (
+              <ul className="space-y-1 max-h-96 overflow-y-auto">
+                {metadata.map(file => (
+                  <li key={file.id}>
+                    <Button
+                      variant={selectedFileMeta?.id === file.id ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setSelectedFileMeta(file)}
+                      className="w-full justify-start text-left h-auto py-1.5 px-2 whitespace-normal"
+                      title={file.name}
+                    >
+                      <span className="truncate flex-1">{file.name}</span>
+                      <Badge variant="outline" className="ml-2 text-xs">v{file.currentVersion}</Badge>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+          )}
+        </div>
+
+        {/* Viewer Area */}
+        <div className="md:col-span-3 border rounded-lg shadow-sm bg-card p-4 min-h-[400px]">
+          {selectedFileMeta ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-3 mb-3">
+                 <h2 className="text-lg font-semibold truncate text-card-foreground" title={selectedFileMeta.name}>{selectedFileMeta.name}</h2>
+                <div className="flex items-center gap-2 flex-wrap">
+                    {/* Version Selector */}
+                    {selectedFileMeta.versions.length > 1 && (
+                        <Select
+                            value={selectedVersionKey ?? ""}
+                            onValueChange={setSelectedVersionKey}
+                            disabled={isLoadingHandle}
+                        >
+                            <SelectTrigger className="w-[200px] h-9 text-xs">
+                                <SelectValue placeholder="Select Version" />
+                            </SelectTrigger>
+                            <SelectContent>
+                            {[...selectedFileMeta.versions].reverse().map(v => ( // Show newest first
+                                <SelectItem key={v.version} value={v.storageKey} className="text-xs">
+                                Version {v.version} <span className="text-muted-foreground ml-2">({v.createdAt.toLocaleDateString()})</span>
+                                </SelectItem>
+                            ))}
+                            </SelectContent>
+                        </Select>
+                    )}
+                   {selectedFileMeta.versions.length <= 1 && (
+                       <Badge variant="secondary">Version {selectedFileMeta.currentVersion}</Badge>
+                   )}
+                  {/* Update Version Button */}
+                  <Button onClick={handleUpdateVersion} size="sm" variant="outline" className="h-9">
+                     <UploadCloud className="mr-1.5 h-4 w-4" /> Update Version
+                  </Button>
+                </div>
+              </div>
+
+              {/* Render the appropriate viewer */}
+              {renderViewer()}
+
+            </div>
+          ) : (
+              <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+                 <History className="h-10 w-10 mb-2" />
+                 <p>Select a file from the list to view.</p>
+              </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
