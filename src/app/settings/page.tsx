@@ -12,7 +12,8 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Settings, BellRing, MicVocal, CreditCard } from "lucide-react"; // Added CreditCard icon
+import { Settings, BellRing, MicVocal, CreditCard, FileText } from "lucide-react"; // Added CreditCard and FileText icons
+import Link from 'next/link'; // Import Link
 
 export default function SettingsPage() {
     const { user } = useAuthContext();
@@ -112,7 +113,7 @@ export default function SettingsPage() {
                 </Card>
 
                  {/* Notification Settings Card */}
-                <Card>
+                <Card className="mb-6">
                     <CardHeader>
                         <CardTitle className="flex items-center"><BellRing className="mr-2 h-5 w-5 text-primary"/> Notifications</CardTitle>
                         <CardDescription>Control automated email notifications.</CardDescription>
@@ -125,6 +126,22 @@ export default function SettingsPage() {
                          )}
                     </CardContent>
                 </Card>
+
+                 {/* Legal & Terms Card */}
+                 <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center"><FileText className="mr-2 h-5 w-5 text-primary"/> Legal</CardTitle>
+                        <CardDescription>View our terms and policies.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-6 space-y-2">
+                        <Link href="/terms-of-service" className="text-primary hover:underline block">
+                            Terms of Use
+                        </Link>
+                         <Link href="/privacy-policy" className="text-primary hover:underline block">
+                            Privacy Policy
+                        </Link>
+                    </CardContent>
+                 </Card>
 
                 {/* Add other settings sections/cards here as needed */}
             </div>

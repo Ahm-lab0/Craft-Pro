@@ -323,6 +323,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
            </div>
            {/* Legal Links */}
            <div className="text-xs text-muted-foreground group-data-[collapsible=icon]:hidden w-full text-center mt-2 space-x-2">
+              {/* Placeholder link, add Privacy Policy later */}
               <Link href="/privacy-policy" className="hover:underline">Privacy Policy</Link>
               <span>·</span>
               <Link href="/terms-of-service" className="hover:underline">Terms of Service</Link>

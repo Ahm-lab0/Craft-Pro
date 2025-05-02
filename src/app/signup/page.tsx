@@ -1,3 +1,4 @@
+// src/app/signup/page.tsx
 
 "use client";
 
@@ -8,6 +9,7 @@ import { auth } from '@/lib/firebase/config'; // Import potentially undefined au
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from '@/components/ui/checkbox'; // Import Checkbox
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from 'next/navigation';
@@ -17,6 +19,7 @@ export default function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false); // State for checkbox
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
@@ -28,9 +31,6 @@ export default function SignupPage() {
     setError(null);
 
     // --- Firebase Auth Check ---
-    // Crucial check: Ensure Firebase Auth has been initialized correctly.
-    // This checks if the 'auth' object exported from config is valid.
-    // If 'auth' is undefined, it means config failed, likely due to missing .env.local vars.
     if (!auth) {
         const configError = "Firebase Auth is not initialized. This is critical! Please check your Firebase configuration in .env.local (ensure all NEXT_PUBLIC_ variables are correct) and RESTART your development server.";
         console.error(configError);
@@ -68,6 +68,18 @@ export default function SignupPage() {
         });
         return;
     }
+
+    // Check if terms are accepted
+     if (!acceptedTerms) {
+       setError("You must accept the Terms of Use to sign up.");
+       setLoading(false);
+       toast({
+         title: "Sign Up Failed",
+         description: "Please accept the Terms of Use.",
+         variant: "destructive",
+       });
+       return;
+     }
 
 
     try {
@@ -183,8 +195,32 @@ export default function SignupPage() {
                  aria-describedby={error ? "signup-error" : undefined}
               />
             </div>
-            {/* Error message is now displayed above the form */}
-            <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={loading}>
+
+            {/* Terms Acceptance Checkbox */}
+            <div className="flex items-center space-x-2">
+               <Checkbox
+                id="terms"
+                checked={acceptedTerms}
+                onCheckedChange={(checked) => setAcceptedTerms(checked === true)} // Handle boolean state
+                disabled={loading}
+                aria-required="true" // Mark as required for accessibility
+              />
+              <Label
+                htmlFor="terms"
+                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+              >
+                I accept the{' '}
+                <Link href="/terms-of-service" target="_blank" className="underline text-primary hover:text-primary/80">
+                  Terms of Use
+                </Link>
+              </Label>
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
+              disabled={loading || !acceptedTerms} // Disable if loading OR terms not accepted
+            >
               {loading ? 'Creating Account...' : <> <UserPlus className="mr-2 h-4 w-4" /> Sign Up</>}
             </Button>
           </form>
@@ -198,5 +234,3 @@ export default function SignupPage() {
     </div>
   );
 }
-
-```
