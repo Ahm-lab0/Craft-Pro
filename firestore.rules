@@ -2,58 +2,67 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // User-specific estimates
     match /users/{userId}/estimates/{estimateId} {
-      // Authenticated user can read/write their own estimates
       allow read, write: if request.auth != null && request.auth.uid == userId;
-
-      // Public read access via token (e.g., for client approval page)
-      // Allow GET (single doc read) if the publicToken matches the one stored in the document.
-      // We use `resource.data.publicToken` assuming the token is stored in the estimate document.
-      allow get: if resource.data.publicToken != null && request.query.publicToken == resource.data.publicToken;
-
-      // Public update access via token (e.g., for submitting approval)
-      // Allow UPDATE if token matches and the update includes clientApproval data.
-      allow update: if resource.data.publicToken != null && request.query.publicToken == resource.data.publicToken
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval', 'status']); // Limit public update to specific fields
-                    // Ensure clientApproval structure if needed: && request.resource.data.clientApproval.status != null
+      // Allow scheduled function to read - consider tightening this rule if possible
+      allow read: if request.auth == null;
     }
 
-    // User-specific reports
-    match /users/{userId}/reports/{reportId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // User-specific settings
-    match /users/{userId}/settings {
-       allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // User-specific voice notes within an estimate
-    match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
-        // Allow read/write only if the user is authenticated, owns the parent estimate (via userId in path), and is email verified
-        allow read, write: if request.auth != null
-                            && request.auth.uid == userId // Check path userId against auth uid
-                            && request.auth.token.email_verified == true;
-    }
-
-    // User-specific estimate templates
-    match /users/{userId}/estimateTemplates/{templateId} {
+     match /users/{userId}/estimateTemplates/{templateId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
+     }
+
+    match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == resource.data.userId // Check against userId field in the note
+        && request.auth.token.email_verified == true;
+       // Or, if using parent path for auth check:
+       // allow read, write: if request.auth != null && request.auth.uid == userId && request.auth.token.email_verified == true;
     }
 
-    // Add rules for the 'mail' collection used by Trigger Email Extension if needed
-    match /mail/{mailId} {
-      // Example: Allow authenticated users to create emails (needed for reminder function if it runs as user)
-      // If the function runs with Admin SDK (recommended), this might not be strictly needed for the function itself.
-      allow create: if request.auth != null;
+
+    match /users/{userId}/reports/{reportId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      // Allow write for the user themselves (or potentially only admin/functions)
+      allow write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Add rules for 'voiceLogs' if needed (e.g., allow write by authenticated user)
-    match /voiceLogs/{logId} {
-       // Allow creation if the user is authenticated and the userId in the document matches the auth uid
-       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-       // Add read/update/delete rules as needed, likely restricted to the user or admins
+    match /users/{userId}/settings {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
+
+     match /voiceLogs/{logId} {
+        // Only allow backend/functions to write logs
+        allow create: if request.auth != null; // Basic check, refine based on actual trigger source
+        // Restrict reads, perhaps only to admins or specific roles via custom claims
+        allow read: if request.auth != null && request.auth.token.admin == true;
+     }
+
+     // Rules for public estimate access via token
+     // Note: Querying by publicToken requires an index on that field.
+     // This rule allows anyone with the correct token to read the specific document.
+     // It relies on the token being unguessable.
+     match /users/{userId}/estimates/{estimateId} {
+       allow get: if resource.data.publicToken != null && request.query.publicToken == resource.data.publicToken;
+       // Allow updates only via the token and only for the clientApproval field
+       allow update: if resource.data.publicToken != null && request.query.publicToken == resource.data.publicToken
+                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval']);
+                     // Ensure only clientApproval can be updated via the public link
+     }
+
+    // New rule for materialCache
+    match /materialCache/{materialId} {
+      // Allow any authenticated user to read material data
+      allow read: if request.auth != null && request.auth.token.email_verified == true;
+       // Only allow users with an 'admin' custom claim to write/update the cache
+      allow write: if request.auth != null && request.auth.token.admin == true;
+    }
+
+     match /mail/{mailId} {
+       // Rules for Firebase Trigger Email extension
+       // Typically, only backend functions should write here.
+       allow create: if true; // Allow backend/functions to create email requests. Tighten if possible.
+       allow read, update, delete: if false; // Prevent client-side access
+     }
   }
 }
