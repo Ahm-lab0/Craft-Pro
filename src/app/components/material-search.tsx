@@ -1,30 +1,29 @@
 // src/components/material-search.tsx
 "use client";
-import { useState, useEffect from 'react';
-import { Input from '@/components/ui/input';
-// Remove reactfire import
-// import { useFirestoreCollection } from 'reactfire';
-import { collection, query, where, getDocs, DocumentData, QueryDocumentSnapshot, onSnapshot from 'firebase/firestore'; // Import onSnapshot
-import { db from '@/lib/firebase/config'; // Import db instance
-import { Skeleton from './ui/skeleton';
-import { Alert, AlertDescription, AlertTitle from './ui/alert';
-import { AlertCircle, Search from 'lucide-react'; // Added Search icon
+import { useState, useEffect } from 'react';
+import { Input } from '@/components/ui/input';
+// Assuming reactfire setup or replace with direct Firestore SDK usage
+// If not using reactfire, import necessary Firestore functions:
+import { collection, query, where, getDocs, DocumentData, QueryDocumentSnapshot, onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase/config'; // Import db instance
+import { Skeleton } from './ui/skeleton';
+import { Alert, AlertDescription, AlertTitle } from './ui/alert';
+import { AlertCircle, Search } from 'lucide-react'; // Added Search icon
+import { Timestamp } from 'firebase/firestore'; // Import Timestamp
 
 // Define a type for the material data from Firestore
 interface MaterialData {
   id: string;
   name: string;
   materialRateUsdCents?: number;
-  lastUpdated?: {
-    toDate: () => Date; // Firestore Timestamp has a toDate method
-  };
+  lastUpdated?: Timestamp | Date; // Allow Date or Timestamp
   // Add other fields if necessary
 }
 
 export function MaterialSearch({ location }: { location: string }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [materials, setMaterials] = useState<MaterialData[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false); // Use separate loading state
   const [error, setError] = useState<string | null>(null);
 
   // --- Using direct Firestore SDK with onSnapshot for real-time updates (alternative to reactfire) ---
@@ -55,8 +54,8 @@ export function MaterialSearch({ location }: { location: string }) {
         collection(db, 'materialCache'),
         where('location', '==', location),
         // Use range query for prefix search (Firestore limitation)
-        where('name', '>=' searchTerm),
-        where('name', '<=' searchTerm + '\uf8ff') // '\uf8ff' is a high code point character
+        where('name', '>=', searchTerm),
+        where('name', '<=', searchTerm + '\uf8ff') // '\uf8ff' is a high code point character
         // Optional: Add orderBy and limit if needed
         // orderBy('name'),
         // limit(20)
@@ -64,10 +63,18 @@ export function MaterialSearch({ location }: { location: string }) {
 
     // Subscribe to query updates
     const unsubscribe = onSnapshot(materialsQuery, (querySnapshot) => {
-        const fetchedMaterials: MaterialData[] = querySnapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<MaterialData, 'id'>),
-        }));
+        const fetchedMaterials: MaterialData[] = querySnapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => {
+             const data = doc.data();
+             // Helper to convert Timestamp to Date
+             const convertTimestamp = (ts: any): Date | undefined => ts?.toDate ? ts.toDate() : undefined;
+             return {
+                 id: doc.id,
+                 name: data.name || 'Unnamed Material', // Provide default
+                 materialRateUsdCents: data.materialRateUsdCents,
+                 lastUpdated: convertTimestamp(data.lastUpdated), // Convert timestamp
+                 // ...(data as Omit<MaterialData, 'id' | 'lastUpdated'>), // Cast rest of data
+             };
+        });
         setMaterials(fetchedMaterials);
         setError(null); // Clear error on successful update
         setLoading(false);
@@ -126,9 +133,9 @@ export function MaterialSearch({ location }: { location: string }) {
                  ) : (
                     <p className="text-sm text-muted-foreground italic">Cost not available</p>
                  )}
-                 {material.lastUpdated?.toDate && (
+                 {material.lastUpdated instanceof Date && ( // Check if it's a Date object
                     <p className="text-xs text-muted-foreground mt-1">
-                        Updated: {material.lastUpdated.toDate().toLocaleDateString()}
+                        Updated: {material.lastUpdated.toLocaleDateString()}
                     </p>
                  )}
               </div>

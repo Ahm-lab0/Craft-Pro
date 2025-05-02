@@ -2,8 +2,8 @@
 "use client";
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button from "@/components/ui/button";
-import { db, auth from "@/lib/firebase/config"; // Import client SDK instances
+import { Button } from "@/components/ui/button";
+import { db, auth } from "@/lib/firebase/config"; // Import client SDK instances
 import {
   query,
   collection,
@@ -13,12 +13,13 @@ import {
   getDocs,
   DocumentData,
   QueryDocumentSnapshot,
-  Timestamp // Import Timestamp for type definition
+  Timestamp, // Import Timestamp for type definition
+  onSnapshot // Import onSnapshot for real-time updates
 } from "firebase/firestore";
 import Link from "next/link";
-import { Skeleton from "@/components/ui/skeleton";
-import { Alert, AlertDescription, AlertTitle from "@/components/ui/alert";
-import { AlertCircle, UserRoundPlus, Loader2 from "lucide-react"; // Import icons
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { AlertCircle, UserRoundPlus, Loader2 } from "lucide-react"; // Import icons
 
 // Define the Client interface based on the Firestore structure
 interface Client {
@@ -43,8 +44,22 @@ export function ClientList() {
   const [error, setError] = useState<string | null>(null);
   const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(true);
-  const currentUser = auth?.currentUser;
-  const userId = currentUser?.uid;
+  const [userId, setUserId] = useState<string | null>(null);
+
+  // Get current user ID
+  useEffect(() => {
+      const unsubscribeAuth = auth?.onAuthStateChanged(user => {
+          const currentUid = user?.uid || null;
+          setUserId(currentUid);
+          if (!currentUid) {
+              setLoading(false); // Stop loading if no user
+              setClients([]); // Clear clients if user logs out
+              setHasMore(false);
+          }
+          console.log("ClientList: Auth state changed, user ID:", currentUid);
+      });
+      return () => unsubscribeAuth?.(); // Cleanup auth listener
+  }, []);
 
   // Function to fetch clients, handling pagination
   const fetchClients = useCallback(async (loadMore = false) => {
@@ -52,14 +67,12 @@ export function ClientList() {
       setError("User not authenticated or database unavailable.");
       setLoading(false);
       setLoadingMore(false);
-      setClients([]); // Clear clients if user logs out
       setHasMore(false);
       return;
     }
 
     if (!loadMore) {
       setLoading(true); // Full loading state only on initial fetch
-      setClients([]); // Reset clients on initial fetch
       setLastVisible(null);
       setHasMore(true);
     } else {
@@ -85,34 +98,30 @@ export function ClientList() {
         );
       }
 
+      console.log(`ClientList: Fetching clients for user ${userId}, loadMore: ${loadMore}`);
       const documentSnapshots = await getDocs(clientsQuery);
+      console.log(`ClientList: Fetched ${documentSnapshots.docs.length} documents.`);
 
-      if (documentSnapshots.empty && !loadMore) {
-          setClients([]);
-          setHasMore(false); // No clients found at all
-          console.log("No clients found for user:", userId);
-      } else {
-          const newClients = documentSnapshots.docs.map(doc => {
-             const data = doc.data();
-             // Helper to safely convert timestamp
-             const convertTimestamp = (ts: any): Date => ts?.toDate ? ts.toDate() : (ts instanceof Date ? ts : new Date());
-             return {
-                id: doc.id,
-                ...data,
-                createdAt: convertTimestamp(data.createdAt),
-                lastContacted: convertTimestamp(data.lastContacted),
-             } as Client;
-          });
+      const newClients = documentSnapshots.docs.map(doc => {
+          const data = doc.data();
+          // Helper to safely convert timestamp
+          const convertTimestamp = (ts: any): Date => ts?.toDate ? ts.toDate() : (ts instanceof Date ? ts : new Date());
+          return {
+            id: doc.id,
+            ...data,
+            createdAt: convertTimestamp(data.createdAt),
+            lastContacted: convertTimestamp(data.lastContacted),
+          } as Client;
+      });
 
-          setClients(prevClients => loadMore ? [...prevClients, ...newClients] : newClients);
+      setClients(prevClients => loadMore ? [...prevClients, ...newClients] : newClients);
 
-          // Update lastVisible for the next fetch
-          const lastDoc = documentSnapshots.docs[documentSnapshots.docs.length - 1];
-          setLastVisible(lastDoc);
+      // Update lastVisible for the next fetch
+      const lastDoc = documentSnapshots.docs[documentSnapshots.docs.length - 1];
+      setLastVisible(lastDoc);
 
-          // Check if there are potentially more documents
-          setHasMore(documentSnapshots.docs.length === PAGE_SIZE);
-      }
+      // Check if there are potentially more documents
+      setHasMore(documentSnapshots.docs.length === PAGE_SIZE);
 
     } catch (err: any) {
       console.error("Error fetching clients:", err);
@@ -127,16 +136,18 @@ export function ClientList() {
   // Initial fetch on mount or when userId changes
   useEffect(() => {
     if (userId) {
-      fetchClients(false); // Initial fetch
+        console.log("ClientList: User ID available, performing initial fetch.");
+        fetchClients(false); // Initial fetch
     } else {
-       setLoading(false); // Stop loading if no user
-       setClients([]);
-       setHasMore(false);
+        console.log("ClientList: User ID not available, skipping initial fetch.");
+        setLoading(false); // Stop loading if no user
+        setClients([]);
+        setHasMore(false);
     }
-  }, [userId]); // Trigger initial fetch when userId is available
+  }, [userId, fetchClients]); // Trigger initial fetch when userId is available
 
   // Render Loading Skeleton
-  if (loading) {
+  if (loading && clients.length === 0) { // Show skeleton only on initial load
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {[...Array(PAGE_SIZE)].map((_, i) => (

@@ -1,4 +1,3 @@
-
 // app/components/ProjectTimeline.tsx
 "use client";
 import React, { useState, useEffect } from 'react'; // Import React, useState, useEffect
@@ -6,7 +5,7 @@ import React, { useState, useEffect } from 'react'; // Import React, useState, u
 // import { Timeline } from "react-timeline-gantt";
 // Remove reactfire import
 // import { useFirestoreCollectionData } from "reactfire";
-import { collection, doc, orderBy, query, updateDoc, onSnapshot } from 'firebase/firestore'; // Import Firestore functions including onSnapshot
+import { collection, doc, orderBy, query, updateDoc, onSnapshot, Timestamp } from 'firebase/firestore'; // Import Firestore functions including onSnapshot
 import { db } from '@/lib/firebase/config'; // Import the db instance from config
 import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton for loading state
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'; // Import Alert for error state
@@ -16,8 +15,8 @@ import { AlertCircle } from 'lucide-react'; // Import icon
 interface TaskData {
     id: string; // Added by idField
     name: string;
-    start: { toDate: () => Date }; // Firestore Timestamp
-    end: { toDate: () => Date }; // Firestore Timestamp
+    start: Timestamp | Date; // Firestore Timestamp or Date
+    end: Timestamp | Date; // Firestore Timestamp or Date
     progress: number;
     dependencies?: string[];
     assignee?: string;
@@ -52,6 +51,7 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
 
         setLoading(true);
         setError(null);
+        console.log(`ProjectTimeline: Setting up listener for tasks in project ${projectId}`);
 
         const tasksQuery = query(
             collection(db, "projects", projectId, "tasks"),
@@ -59,12 +59,21 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
         );
 
         const unsubscribe = onSnapshot(tasksQuery, (querySnapshot) => {
+            console.log(`ProjectTimeline: Received snapshot with ${querySnapshot.docs.length} tasks.`);
+             // Helper to convert Timestamp to Date
+            const convertTimestamp = (ts: any): Date => ts?.toDate ? ts.toDate() : (ts instanceof Date ? ts : new Date());
             const fetchedTasks = querySnapshot.docs.map(doc => ({
                 id: doc.id,
-                ...doc.data(),
-            } as TaskData));
+                name: doc.data().name || 'Unnamed Task',
+                start: convertTimestamp(doc.data().start), // Convert Timestamps
+                end: convertTimestamp(doc.data().end),     // Convert Timestamps
+                progress: doc.data().progress || 0,
+                dependencies: doc.data().dependencies,
+                assignee: doc.data().assignee,
+            } as TaskData)); // Assert the type after processing
             setTasks(fetchedTasks);
             setLoading(false);
+            setError(null); // Clear error on success
         }, (err) => {
             console.error("Error fetching project tasks:", err);
             setError("Failed to load project tasks for the timeline.");
@@ -72,7 +81,10 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
         });
 
         // Cleanup listener on unmount
-        return () => unsubscribe();
+        return () => {
+            console.log("ProjectTimeline: Cleaning up listener.");
+            unsubscribe();
+        };
 
     }, [projectId]); // Rerun effect if projectId changes
 
@@ -116,8 +128,9 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
                    <p className="text-muted-foreground text-sm italic">Timeline component unavailable. Displaying task list:</p>
                    <ul className="list-disc pl-5">
                     {tasks.map(task => (
+                         // Ensure start/end are Date objects before calling toLocaleDateString
                         <li key={task.id} className="text-sm">
-                            {task.name} (Start: {task.start?.toDate().toLocaleDateString()}, End: {task.end?.toDate().toLocaleDateString()})
+                           {task.name} (Start: {task.start instanceof Date ? task.start.toLocaleDateString() : 'Invalid Date'}, End: {task.end instanceof Date ? task.end.toLocaleDateString() : 'Invalid Date'})
                         </li>
                     ))}
                    </ul>

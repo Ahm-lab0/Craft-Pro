@@ -36,6 +36,7 @@ export function MilestoneTracker({ projectId }: { projectId: string }) {
 
         setLoading(true);
         setError(null);
+        console.log(`MilestoneTracker: Setting up listener for project ${projectId}`);
 
         const milestonesQuery = query(
             collection(db, "projects", projectId, "milestones"),
@@ -43,6 +44,7 @@ export function MilestoneTracker({ projectId }: { projectId: string }) {
         );
 
         const unsubscribe = onSnapshot(milestonesQuery, (snapshot) => {
+            console.log(`MilestoneTracker: Received snapshot with ${snapshot.docs.length} milestones.`);
             const fetchedMilestones = snapshot.docs.map(doc => {
                 const data = doc.data();
                 // Helper to safely convert timestamp
@@ -56,6 +58,7 @@ export function MilestoneTracker({ projectId }: { projectId: string }) {
             });
             setMilestones(fetchedMilestones);
             setLoading(false);
+            setError(null); // Clear error on success
         }, (err) => {
             console.error("Error fetching milestones:", err);
             setError("Failed to load project milestones.");
@@ -63,7 +66,10 @@ export function MilestoneTracker({ projectId }: { projectId: string }) {
         });
 
         // Cleanup listener on unmount
-        return () => unsubscribe();
+        return () => {
+            console.log("MilestoneTracker: Cleaning up listener.");
+            unsubscribe();
+        };
 
     }, [projectId, user?.uid]); // Rerun effect if projectId or user changes
 

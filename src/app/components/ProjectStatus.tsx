@@ -38,6 +38,7 @@ export function ProjectStatus({ projectId }: { projectId: string }) {
 
     setLoading(true);
     setError(null);
+    console.log(`ProjectStatus: Setting up listener for project ${projectId}`);
     const projectRef = doc(db, "projects", projectId);
 
     const unsubscribe = onSnapshot(projectRef, (docSnap) => {
@@ -45,14 +46,17 @@ export function ProjectStatus({ projectId }: { projectId: string }) {
         // Basic validation of status field
         const data = docSnap.data();
         const status = data.status as ProjectStatusType;
+         console.log(`ProjectStatus: Received status update: ${status}`);
         if (['planning', 'execution', 'control', 'closed'].includes(status)) {
              setProject({ status });
+             setError(null); // Clear error on success
         } else {
              console.warn(`Invalid project status received: ${status}. Defaulting to 'planning'.`);
              setProject({ status: 'planning' }); // Default to 'planning' on invalid status
              setError(`Invalid status '${status}' found for project.`);
         }
       } else {
+        console.warn(`ProjectStatus: Project document ${projectId} not found.`);
         setError("Project not found.");
         setProject(null);
       }
@@ -64,7 +68,10 @@ export function ProjectStatus({ projectId }: { projectId: string }) {
     });
 
     // Cleanup listener on unmount
-    return () => unsubscribe();
+    return () => {
+       console.log("ProjectStatus: Cleaning up listener.");
+       unsubscribe();
+    }
   }, [projectId]);
 
   const updateStatus = async (newStatus: ProjectStatusType) => {
@@ -74,9 +81,10 @@ export function ProjectStatus({ projectId }: { projectId: string }) {
     }
     const projectRef = doc(db, "projects", projectId);
     try {
+        console.log(`ProjectStatus: Updating status for ${projectId} to ${newStatus}`);
         await updateDoc(projectRef, { status: newStatus });
         toast.success(`Project status updated to ${newStatus}`);
-        // UI will update via the onSnapshot listener
+        // UI will update via the onSnapshot listener, no need to setProject here
     } catch (err: any) {
         console.error("Error updating project status:", err);
         toast.error(`Failed to update status: ${err.message}`);
