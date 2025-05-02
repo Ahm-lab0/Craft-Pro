@@ -28,7 +28,7 @@ function dataUriToArrayBuffer(dataUri: string): ArrayBuffer | null {
 
 export function FileViewer({ projectId }: { projectId: string }) {
   const [file, setFile] = useState<File | null>(null); // Store the File object
-  const [fileContent, setFileContent] = useState<ArrayBuffer | null>(null); // Store ArrayBuffer for PDF
+  const [fileContent, setFileContent] = useState<ArrayBuffer | null>(null); // Keep ArrayBuffer for download fallback
   const [fileType, setFileType] = useState<string | null>(null); // Store file type
   const [fileName, setFileName] = useState<string | null>(null); // Store file name
   const [loading, setLoading] = useState(true);
@@ -58,11 +58,11 @@ export function FileViewer({ projectId }: { projectId: string }) {
             }
             const loadedFile = await handle.getFile();
             if (isMounted) {
-                setFile(loadedFile); // Store the File object (needed for DXFViewer)
+                setFile(loadedFile); // Store the File object (needed for DXFViewer and PDFViewer)
                 const determinedType = loadedFile.name.toLowerCase().endsWith('.dxf') ? 'dxf' : loadedFile.type;
                 setFileType(determinedType);
                 setFileName(loadedFile.name);
-                // Load ArrayBuffer as well, needed for PDFViewer or download fallback
+                // Load ArrayBuffer for potential download fallback
                 const buffer = await loadedFile.arrayBuffer();
                 setFileContent(buffer);
                 console.log(`File loaded via File System Access API: ${loadedFile.name}, Type: ${determinedType}`);
@@ -88,9 +88,11 @@ export function FileViewer({ projectId }: { projectId: string }) {
                     const determinedType = storedDataName.toLowerCase().endsWith('.dxf') ? 'dxf' : storedDataType;
                     setFileType(determinedType);
                     setFileName(storedDataName);
-                    setFileContent(buffer); // Set the buffer for PDFViewer or download
-                    // Note: We don't have a File object in this case
-                    setFile(null);
+                    setFileContent(buffer); // Set the buffer for PDFViewer (via conversion to Blob/File) or download
+                    // Convert buffer back to File for PDFViewer/DXFViewer (if possible)
+                    const blob = new Blob([buffer], { type: determinedType });
+                    const fallbackFile = new File([blob], storedDataName, { type: determinedType });
+                    setFile(fallbackFile); // Create a File object from the buffer
                     console.log(`File loaded via localStorage fallback: ${storedDataName}, Type: ${determinedType}`);
                 } else {
                      throw new Error("Failed to convert stored data URI to buffer.");
@@ -143,7 +145,7 @@ export function FileViewer({ projectId }: { projectId: string }) {
       );
   }
 
-  if (!fileContent && !file) { // Check if either content or file object is available
+  if (!file) { // Primarily check if File object is available for viewers
       return (
           <div className="border rounded-lg p-4 shadow-sm text-center text-muted-foreground min-h-[100px] flex items-center justify-center">
               No file attached or loaded for this project.
@@ -162,7 +164,7 @@ export function FileViewer({ projectId }: { projectId: string }) {
          a.click();
          document.body.removeChild(a);
          URL.revokeObjectURL(url);
-     } else if (fileContent) {
+     } else if (fileContent) { // Fallback if File object creation failed but buffer exists
          const blob = new Blob([fileContent], { type: fileType || 'application/octet-stream' });
          const url = URL.createObjectURL(blob);
          const a = document.createElement('a');
@@ -177,14 +179,14 @@ export function FileViewer({ projectId }: { projectId: string }) {
      }
   }
 
-  // Determine which viewer to render
+  // Determine which viewer to render based on File object
   const renderViewer = () => {
-      if (fileType === 'application/pdf' && fileContent) {
-        return <PDFViewer file={fileContent} />; // Pass ArrayBuffer
-      } else if (fileType === 'dxf' && file) {
+      if (fileType === 'application/pdf') {
+        return <PDFViewer file={file} />; // Pass File object
+      } else if (fileType === 'dxf') {
           return <DXFViewer file={file} />; // Pass File object
       } else {
-         // Fallback for other types or if specific data is missing
+         // Fallback for other types
         return (
             <div className="text-center p-4 bg-secondary rounded-md min-h-[200px] flex flex-col items-center justify-center">
                 <p className="text-sm text-muted-foreground mb-3">Preview not available for this file type ({fileType || 'unknown'}).</p>
@@ -199,7 +201,7 @@ export function FileViewer({ projectId }: { projectId: string }) {
 
   return (
     <div className="border rounded-lg p-4 shadow-sm space-y-3 bg-card text-card-foreground">
-      <h4 className="text-md font-semibold">Attached File: {fileName || 'Unknown File'}</h4>
+      <h4 className="text-md font-semibold">Attached File: {fileName || file.name || 'Unknown File'}</h4>
       {renderViewer()}
     </div>
   );

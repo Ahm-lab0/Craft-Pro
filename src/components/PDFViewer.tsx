@@ -1,7 +1,7 @@
 // components/PDFViewer.tsx
 "use client"; // Need client-side for this library
 
-import React, { useState } from 'react'; // Removed useEffect as it's handled in FileViewer now
+import React, { useState } from 'react'; // Import React and useState
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css'; // Import default styling for annotations
 import 'react-pdf/dist/esm/Page/TextLayer.css'; // Import default styling for text layer
@@ -15,8 +15,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url,
 ).toString();
 
+
 interface PDFViewerProps {
-  file: ArrayBuffer; // Expect ArrayBuffer
+  // file: ArrayBuffer; // Expect ArrayBuffer - CHANGED TO FILE
+  file: File; // Now expects a File object
 }
 
 export function PDFViewer({ file }: PDFViewerProps) {
@@ -70,7 +72,8 @@ export function PDFViewer({ file }: PDFViewerProps) {
   return (
     <div className="pdf-container border rounded-lg overflow-hidden bg-secondary">
       <Document
-        file={{ data: file }} // Pass ArrayBuffer inside an object
+        // file={{ data: file }} // Pass ArrayBuffer inside an object - CHANGED TO FILE
+        file={file} // Pass the File object directly
         onLoadSuccess={onDocumentLoadSuccess}
         onLoadError={onDocumentLoadError}
         loading={
@@ -110,7 +113,7 @@ export function PDFViewer({ file }: PDFViewerProps) {
           )}
       </Document>
        {/* Only render pagination when document is loaded and has pages */}
-       {!loading && !error && numPages && (
+       {!loading && !error && numPages && numPages > 1 && ( // Only show pagination if more than 1 page
          <div className="pagination-controls flex justify-center items-center gap-4 p-2 bg-muted border-t">
            <Button
              variant="outline"
