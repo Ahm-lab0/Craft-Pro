@@ -22,6 +22,8 @@ import { DashboardLayout } from '@/components/dashboard/dashboard-layout';
 import { useToast } from "@/hooks/use-toast";
 // Import useAuthContext to get the current user and verification status
 import { useAuthContext } from '@/contexts/auth-context';
+import { runFlow } from '@genkit-ai/next/client'; // Use client-side runFlow for text extraction
+
 
 // Submit button for image upload form
 function ImageSubmitButton() {
@@ -56,17 +58,17 @@ export default function HomePage() {
   const [processingError, setProcessingError] = useState<string | null>(null);
   const [activeInputMethod, setActiveInputMethod] = useState<'image' | 'voice'>('image');
 
-  // --- Redirect Logic ---
-  useEffect(() => {
-    // Only redirect if auth is not loading, user exists, and email is verified
-    if (!loadingAuth && user && emailVerified) {
-      console.log("User authenticated and verified, redirecting from '/' to '/estimates'.");
-      router.push('/estimates');
-    }
-    // No else needed, if not authenticated/verified, DashboardLayout will handle redirection eventually,
-    // or the estimate creation UI will be shown.
-  }, [user, loadingAuth, emailVerified, router]);
-  // --- End Redirect Logic ---
+  // --- REMOVED Redirect Logic ---
+  // useEffect(() => {
+  //   // Only redirect if auth is not loading, user exists, and email is verified
+  //   if (!loadingAuth && user && emailVerified) {
+  //     console.log("User authenticated and verified, redirecting from '/' to '/estimates'.");
+  //     router.push('/estimates');
+  //   }
+  //   // No else needed, if not authenticated/verified, DashboardLayout will handle redirection eventually,
+  //   // or the estimate creation UI will be shown.
+  // }, [user, loadingAuth, emailVerified, router]);
+  // --- End REMOVED Redirect Logic ---
 
 
   // Function to handle the result from the voice-to-text API
@@ -136,8 +138,9 @@ export default function HomePage() {
   // Voice loading is handled by the processingVoice state
   const isVoiceLoading = activeInputMethod === 'voice' && processingVoice;
 
-  // While loading authentication or redirecting, show a minimal loading state
-  if (loadingAuth || (user && emailVerified)) {
+  // While loading authentication, show a minimal loading state
+  // The check for (user && emailVerified) was removed to prevent redirection even if logged in
+  if (loadingAuth) {
     return (
        <DashboardLayout>
             <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
@@ -150,7 +153,7 @@ export default function HomePage() {
 
 
   // If not authenticated/verified yet (and not loading), show the estimate creation UI
-  // The DashboardLayout wrapper will handle redirection if needed based on its own logic
+  // The DashboardLayout wrapper will handle showing the appropriate UI (login prompt or children)
   return (
     <DashboardLayout>
       <h1 className="text-3xl font-bold mb-6 text-primary">Create Estimate</h1>

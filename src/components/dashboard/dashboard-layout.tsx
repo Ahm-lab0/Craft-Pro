@@ -53,7 +53,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const handleLogout = async () => {
     if (!auth) {
       toast({ title: t('configErrorTitle'), description: t('configErrorDesc'), variant: "destructive" });
-       router.push('/login');
+       router.push('/login'); // Redirect anyway
        return;
     }
     try {
@@ -63,7 +63,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     } catch (error) {
       console.error("Logout error:", error);
       toast({ title: "Logout Error", description: "Could not log you out. Please try again.", variant: "destructive" });
-       router.push('/login');
+       router.push('/login'); // Still redirect on error
     }
   };
 
@@ -140,26 +140,53 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // --- Handle Unauthenticated User ---
-  React.useEffect(() => {
-    if (!loading && !user) {
-      router.push('/login');
-    }
-  }, [loading, user, router]);
+  // --- REMOVED Unauthenticated User Redirect ---
+  // The logic to handle unauthenticated/unverified users is now below,
+  // rendering specific UI instead of redirecting during render.
+  // React.useEffect(() => {
+  //   if (!loading && !user) {
+  //     router.push('/login');
+  //   }
+  // }, [loading, user, router]);
 
-  if (!loading && !user) {
-     // Render minimal content while redirecting
+  // if (!loading && !user) {
+  //    // Render minimal content while redirecting
+  //    return (
+  //       <div className="flex items-center justify-center min-h-screen bg-secondary">
+  //           <Card className="w-full max-w-md text-center">
+  //                <CardHeader>
+  //                   <CardTitle className="flex justify-center items-center">
+  //                        <ShieldAlert className="mr-2 h-6 w-6 text-destructive" /> {t('accessDenied')}
+  //                    </CardTitle>
+  //                    <CardDescription>{t('redirectToLogin')}</CardDescription>
+  //                </CardHeader>
+  //                <CardContent>
+  //                     <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
+  //                </CardContent>
+  //           </Card>
+  //            <OfflineStatus /> {/* Show status */}
+  //       </div>
+  //    );
+  // }
+  // --- END REMOVED Unauthenticated User Redirect ---
+
+  // --- Handle Unauthenticated User (Display Login Prompt) ---
+  if (!user) {
      return (
-        <div className="flex items-center justify-center min-h-screen bg-secondary">
-            <Card className="w-full max-w-md text-center">
+        <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
+            <Card className="w-full max-w-md text-center shadow-lg">
                  <CardHeader>
-                    <CardTitle className="flex justify-center items-center">
+                    <CardTitle className="flex justify-center items-center text-2xl font-bold text-primary">
                          <ShieldAlert className="mr-2 h-6 w-6 text-destructive" /> {t('accessDenied')}
                      </CardTitle>
-                     <CardDescription>{t('redirectToLogin')}</CardDescription>
+                     <CardDescription>{t('loginPrompt', 'Please log in to access the dashboard.')}</CardDescription>
                  </CardHeader>
                  <CardContent>
-                      <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
+                     <Button asChild>
+                        <Link href="/login">
+                           <LogOut className="mr-2 h-4 w-4" /> {t('loginButton', 'Go to Login')}
+                        </Link>
+                     </Button>
                  </CardContent>
             </Card>
              <OfflineStatus /> {/* Show status */}
