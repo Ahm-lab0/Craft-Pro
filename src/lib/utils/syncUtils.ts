@@ -4,13 +4,18 @@
  * Placeholder function for resolving data conflicts between local and server versions.
  * Implement custom logic based on application needs (e.g., last-write-wins, specific field merging).
  *
+ * NOTE: Firestore's offline persistence handles many data conflicts automatically,
+ * typically using a "last write wins" strategy based on server timestamps for document writes.
+ * This function is more relevant for complex merge scenarios or resolving conflicts
+ * before executing queued *actions* (not just document writes).
+ *
  * @param localData The data object from the local cache/offline storage. Expected to have an 'updatedAt' timestamp (number).
  * @param serverData The data object fetched from the server (Firestore). Expected to have an 'updatedAt' timestamp (number).
  * @returns The merged data object based on the defined conflict resolution strategy.
  */
 export const resolveConflict = (localData: any, serverData: any): any => {
   console.warn(
-    "Using placeholder conflict resolution (last-write-wins based on updatedAt). Implement custom logic if needed."
+    "Using placeholder conflict resolution (last-write-wins based on updatedAt). Firestore handles most document sync conflicts. Implement custom logic here if needed for specific merge rules or offline actions."
   );
 
   // Basic validation

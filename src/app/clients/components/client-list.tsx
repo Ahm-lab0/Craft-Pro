@@ -1,95 +1,174 @@
 // app/clients/components/client-list.tsx
 "use client";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card components
+import { useState, useEffect, useCallback } from 'react';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useFirestoreCollectionData } from "reactfire"; // Using reactfire hook
 import { db, auth } from "@/lib/firebase/config"; // Import client SDK instances
-import { query, collection, orderBy, QuerySnapshot, DocumentData } from "firebase/firestore"; // Import Firestore functions
+import {
+  query,
+  collection,
+  orderBy,
+  limit,
+  startAfter,
+  getDocs,
+  DocumentData,
+  QueryDocumentSnapshot,
+  Timestamp // Import Timestamp for type definition
+} from "firebase/firestore";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert
-import { AlertCircle, UserRoundPlus } from "lucide-react"; // Import icons
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { AlertCircle, UserRoundPlus, Loader2 } from "lucide-react"; // Import icons
 
 // Define the Client interface based on the Firestore structure
 interface Client {
-  id: string; // Added by idField option
+  id: string;
   name: string;
   email?: string;
   phone?: string;
   address?: string;
   company?: string;
-  createdAt: any; // Consider using Timestamp or Date type
-  lastContacted: any; // Consider using Timestamp or Date type
+  createdAt: Timestamp | Date; // Allow both types
+  lastContacted: Timestamp | Date; // Allow both types
   notes?: string;
   linkedEstimates?: string[];
 }
 
+const PAGE_SIZE = 9; // Number of clients to load per page
+
 export function ClientList() {
-  // Ensure currentUser is checked safely
+  const [clients, setClients] = useState<Client[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(true);
   const currentUser = auth?.currentUser;
   const userId = currentUser?.uid;
 
-  // Construct query only if userId is available
-  // Default to a non-existent path (" ") if userId is not ready to prevent errors
-  const clientsQuery = userId ? query(
-    collection(db!, "users", userId, "clients"), // Use db! to assert it's defined (or handle undefined case)
-    orderBy("lastContacted", "desc")
-  ) : null; // Set query to null if userId is not available
-
-  // Use the hook, passing the query or null
-  // Conditionally call the hook based on clientsQuery
-  const { status, data: clients } = useFirestoreCollectionData<Client>(
-    clientsQuery!, // Use non-null assertion if you are sure clientsQuery is valid when hook runs
-    {
-      idField: "id", // Automatically adds document ID to the data as 'id'
+  // Function to fetch clients, handling pagination
+  const fetchClients = useCallback(async (loadMore = false) => {
+    if (!userId || !db) {
+      setError("User not authenticated or database unavailable.");
+      setLoading(false);
+      setLoadingMore(false);
+      setClients([]); // Clear clients if user logs out
+      setHasMore(false);
+      return;
     }
-  );
 
-  if (status === "loading") {
+    if (!loadMore) {
+      setLoading(true); // Full loading state only on initial fetch
+      setClients([]); // Reset clients on initial fetch
+      setLastVisible(null);
+      setHasMore(true);
+    } else {
+      setLoadingMore(true); // Indicate loading more items
+    }
+    setError(null);
+
+    try {
+      // Base query
+      let clientsQuery = query(
+        collection(db, "users", userId, "clients"),
+        orderBy("lastContacted", "desc"), // Order by last contacted
+        limit(PAGE_SIZE)
+      );
+
+      // If loading more, start after the last visible document
+      if (loadMore && lastVisible) {
+        clientsQuery = query(
+          collection(db, "users", userId, "clients"),
+          orderBy("lastContacted", "desc"),
+          startAfter(lastVisible),
+          limit(PAGE_SIZE)
+        );
+      }
+
+      const documentSnapshots = await getDocs(clientsQuery);
+
+      if (documentSnapshots.empty && !loadMore) {
+          setClients([]);
+          setHasMore(false); // No clients found at all
+          console.log("No clients found for user:", userId);
+      } else {
+          const newClients = documentSnapshots.docs.map(doc => {
+             const data = doc.data();
+             // Helper to safely convert timestamp
+             const convertTimestamp = (ts: any): Date => ts?.toDate ? ts.toDate() : (ts instanceof Date ? ts : new Date());
+             return {
+                id: doc.id,
+                ...data,
+                createdAt: convertTimestamp(data.createdAt),
+                lastContacted: convertTimestamp(data.lastContacted),
+             } as Client;
+          });
+
+          setClients(prevClients => loadMore ? [...prevClients, ...newClients] : newClients);
+
+          // Update lastVisible for the next fetch
+          const lastDoc = documentSnapshots.docs[documentSnapshots.docs.length - 1];
+          setLastVisible(lastDoc);
+
+          // Check if there are potentially more documents
+          setHasMore(documentSnapshots.docs.length === PAGE_SIZE);
+      }
+
+    } catch (err: any) {
+      console.error("Error fetching clients:", err);
+      setError("Failed to load client data. Please check your connection or permissions.");
+      setHasMore(false);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [userId, lastVisible]); // Dependency array includes userId and lastVisible
+
+  // Initial fetch on mount or when userId changes
+  useEffect(() => {
+    if (userId) {
+      fetchClients(false); // Initial fetch
+    } else {
+       setLoading(false); // Stop loading if no user
+       setClients([]);
+       setHasMore(false);
+    }
+  }, [userId]); // Trigger initial fetch when userId is available
+
+  // Render Loading Skeleton
+  if (loading) {
     return (
-       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-         {[...Array(3)].map((_, i) => (
-            <Card key={i} className="p-4">
-                <Skeleton className="h-5 w-3/4 mb-1" />
-                <Skeleton className="h-4 w-1/2 mb-4" />
-                <Skeleton className="h-4 w-full mb-1" />
-                <Skeleton className="h-4 w-2/3" />
-                <div className="mt-4 flex gap-2">
-                    <Skeleton className="h-8 w-16 rounded-md" />
-                </div>
-            </Card>
-         ))}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {[...Array(PAGE_SIZE)].map((_, i) => (
+          <Card key={i} className="p-4">
+            <Skeleton className="h-5 w-3/4 mb-1" />
+            <Skeleton className="h-4 w-1/2 mb-4" />
+            <Skeleton className="h-4 w-full mb-1" />
+            <Skeleton className="h-4 w-2/3" />
+            <div className="mt-4 flex gap-2">
+              <Skeleton className="h-8 w-16 rounded-md" />
+            </div>
+          </Card>
+        ))}
       </div>
     );
   }
 
-   if (status === "error") {
-      return (
-          <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Error Loading Clients</AlertTitle>
-              <AlertDescription>
-                 Failed to load client data. Please check your connection or permissions.
-              </AlertDescription>
-          </Alert>
-      );
-   }
+  // Render Error State
+  if (error) {
+    return (
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertTitle>Error Loading Clients</AlertTitle>
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
+  }
 
-   if (!userId) {
+   // Render No Clients State
+   if (!loading && clients.length === 0) {
       return (
-          <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Authentication Error</AlertTitle>
-              <AlertDescription>
-                 Could not get user information. Please log in again.
-              </AlertDescription>
-          </Alert>
-      );
-   }
-
-  if (clients?.length === 0) {
-      return (
-          <Card className="text-center p-6 shadow-md border-dashed">
+          <Card className="text-center p-6 shadow-md border-dashed md:col-span-2 lg:col-span-3">
               <CardHeader>
                   <CardTitle className="flex justify-center items-center text-muted-foreground">
                       No Clients Found
@@ -103,33 +182,52 @@ export function ClientList() {
               </CardContent>
           </Card>
       );
-  }
+   }
 
 
+  // Render Client List and Load More Button
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {clients?.map((client) => (
-        <Card key={client.id} className="p-4 shadow-sm hover:shadow-md transition-shadow duration-200">
-          <CardHeader className="p-0 mb-2">
-             <CardTitle className="text-lg">{client.name}</CardTitle>
-             {client.company && (
-                <CardDescription>{client.company}</CardDescription>
-             )}
-          </CardHeader>
-          <CardContent className="p-0 text-sm text-muted-foreground space-y-1">
-            {client.email && <p><span className="font-medium">Email:</span> {client.email}</p>}
-            {client.phone && <p><span className="font-medium">Phone:</span> {client.phone}</p>}
-            {client.address && <p><span className="font-medium">Address:</span> {client.address}</p>}
-             {client.lastContacted?.toDate && <p className="text-xs mt-2">Last Contact: {client.lastContacted.toDate().toLocaleDateString()}</p>}
-          </CardContent>
-           <CardFooter className="p-0 mt-4 flex gap-2">
-             <Button variant="outline" size="sm" asChild>
-               <Link href={`/clients/${client.id}`}>View Details</Link>
-             </Button>
-             {/* Add Edit/Delete buttons if needed */}
-           </CardFooter>
-        </Card>
-      ))}
-    </div>
+    <>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {clients.map((client) => (
+          <Card key={client.id} className="p-4 shadow-sm hover:shadow-md transition-shadow duration-200 flex flex-col justify-between">
+             <div>
+                <CardHeader className="p-0 mb-2">
+                  <CardTitle className="text-lg">{client.name}</CardTitle>
+                  {client.company && (
+                      <CardDescription>{client.company}</CardDescription>
+                  )}
+                </CardHeader>
+                <CardContent className="p-0 text-sm text-muted-foreground space-y-1">
+                  {client.email && <p><span className="font-medium">Email:</span> {client.email}</p>}
+                  {client.phone && <p><span className="font-medium">Phone:</span> {client.phone}</p>}
+                  {client.address && <p><span className="font-medium">Address:</span> {client.address}</p>}
+                  {client.lastContacted instanceof Date && (
+                     <p className="text-xs mt-2">Last Contact: {client.lastContacted.toLocaleDateString()}</p>
+                  )}
+                </CardContent>
+             </div>
+             <CardFooter className="p-0 mt-4 flex gap-2 justify-end">
+               <Button variant="outline" size="sm" asChild>
+                 <Link href={`/clients/${client.id}`}>View Details</Link>
+               </Button>
+             </CardFooter>
+          </Card>
+        ))}
+      </div>
+
+      {hasMore && (
+        <div className="mt-6 text-center">
+          <Button
+            onClick={() => fetchClients(true)}
+            disabled={loadingMore}
+            variant="outline"
+          >
+            {loadingMore ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {loadingMore ? "Loading..." : "Load More Clients"}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }

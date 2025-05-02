@@ -19,6 +19,8 @@ interface QueuedTask {
  * @returns {QueuedTask[]} An array of tasks or an empty array if none found or error occurs.
  */
 function getQueue(): QueuedTask[] {
+  // Ensure this only runs client-side
+  if (typeof window === 'undefined') return [];
   try {
     const queueJson = localStorage.getItem(QUEUE_KEY);
     return queueJson ? JSON.parse(queueJson) : [];
@@ -31,10 +33,23 @@ function getQueue(): QueuedTask[] {
 }
 
 /**
+ * Gets the current number of tasks in the queue.
+ * @returns {number} The number of tasks in the queue.
+ */
+export function getQueueCount(): number {
+    // Ensure this only runs client-side
+   if (typeof window === 'undefined') return 0;
+   return getQueue().length;
+}
+
+
+/**
  * Saves the sync queue to localStorage.
  * @param queue The array of tasks to save.
  */
 function saveQueue(queue: QueuedTask[]): void {
+   // Ensure this only runs client-side
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch (error) {
@@ -51,6 +66,11 @@ function saveQueue(queue: QueuedTask[]): void {
  * @returns {boolean} True if the task was successfully enqueued, false otherwise.
  */
 export function enqueueSyncTask(taskType: string, payload: any): boolean {
+   // Ensure this only runs client-side
+  if (typeof window === 'undefined') {
+      console.warn("Cannot enqueue task: Not running in a browser environment.");
+      return false;
+  }
   const queue = getQueue();
 
   if (queue.length >= MAX_QUEUE_SIZE) {
@@ -89,6 +109,9 @@ export function enqueueSyncTask(taskType: string, payload: any): boolean {
 export async function processSyncQueue(
    syncFn: (taskType: string, payload: any) => Promise<boolean>
 ): Promise<void> {
+  // Ensure this only runs client-side
+  if (typeof window === 'undefined') return;
+
   const queue = getQueue();
   if (queue.length === 0) {
     console.log('Sync queue is empty.');
@@ -143,6 +166,8 @@ export async function processSyncQueue(
  * Clears the entire sync queue. Use with caution.
  */
 export function clearSyncQueue(): void {
+   // Ensure this only runs client-side
+  if (typeof window === 'undefined') return;
   localStorage.removeItem(QUEUE_KEY);
   console.log('Offline sync queue cleared.');
 }

@@ -1,7 +1,7 @@
 
 import { initializeApp, getApps, getApp, type FirebaseOptions, type FirebaseApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-// Import Firestore functions including enableIndexedDbPersistence
+// Import Firestore instance type and functions - REMOVED direct initialization here
 import { getFirestore, initializeFirestore, enableIndexedDbPersistence } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
 
@@ -86,25 +86,30 @@ if (app && !firebaseInitializationError) {
     try {
         auth = getAuth(app);
         functions = getFunctions(app); // Functions can be initialized synchronously
-        db = getFirestore(app); // Get Firestore instance
+        // Get Firestore instance - Persistence is enabled separately
+        db = getFirestore(app);
 
-        // Enable offline persistence with specific error handling
-        firestorePersistencePromise = enableIndexedDbPersistence(db)
-            .then(() => {
-                console.log("Firestore offline persistence enabled successfully.");
-            })
-            .catch((err) => {
-                if (err.code === 'failed-precondition') {
-                    // Multiple tabs open, persistence can only be enabled in one tab at a time.
-                    console.warn("Firestore persistence failed: Multiple tabs open. Persistence might be enabled in another tab.");
-                } else if (err.code === 'unimplemented') {
-                    // The current browser does not support all of the features required to enable persistence.
-                    console.warn("Firestore persistence failed: Browser does not support offline persistence.");
-                } else {
-                    console.error("Firestore persistence error:", err);
-                }
-                // db will still be available, but offline persistence might not be active
-            });
+        // Enable offline persistence with specific error handling (if running in browser)
+        if (typeof window !== 'undefined') {
+            firestorePersistencePromise = enableIndexedDbPersistence(db)
+                .then(() => {
+                    console.log("Firestore offline persistence enabled successfully.");
+                })
+                .catch((err) => {
+                    if (err.code === 'failed-precondition') {
+                        // Multiple tabs open, persistence can only be enabled in one tab at a time.
+                        console.warn("Firestore persistence failed: Multiple tabs open. Persistence might be enabled in another tab.");
+                    } else if (err.code === 'unimplemented') {
+                        // The current browser does not support all of the features required to enable persistence.
+                        console.warn("Firestore persistence failed: Browser does not support offline persistence.");
+                    } else {
+                        console.error("Firestore persistence error:", err);
+                    }
+                    // db will still be available, but offline persistence might not be active
+                });
+        } else {
+            console.log("Skipping Firestore persistence initialization (not in browser environment).");
+        }
 
         console.log("Firebase Auth, Firestore, and Functions services obtained.");
 

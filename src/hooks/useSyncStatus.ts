@@ -2,63 +2,69 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-// Import db if needed for future metadata checks, but not for the current placeholder
-// import { db } from '@/lib/firebase/config';
+// Import the queue processing function and a sync handler
+import { processSyncQueue } from '@/lib/sync/queue';
+import { handleSyncTask } from '@/lib/sync/syncHandler'; // Import your actual sync function
 
 /**
  * Hook to provide an indication of the application's sync status.
- * NOTE: Directly tracking the *count* of pending Firestore writes with the client SDK
- * is not straightforward. This hook currently relies on online status.
- * Consider using metadata.hasPendingWrites on specific queries/docs or
- * tracking tasks in a custom offline queue for more detailed status.
+ * Relies on online status and triggers the sync queue when coming online.
  */
 export function useSyncStatus() {
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  // Placeholder for pending write count - not reliably trackable with current SDK API
-  const [pendingWritesCount, setPendingWritesCount] = useState(0);
+  const [pendingWritesCount, setPendingWritesCount] = useState(0); // Placeholder count
   const [isSyncing, setIsSyncing] = useState(false); // General syncing indicator
 
   useEffect(() => {
-    // Check if running in a browser environment
     if (typeof window === 'undefined') {
       return;
     }
 
-    const handleOnline = () => {
-        console.log("useSyncStatus: Network status changed to Online.");
-        setIsOnline(true);
-        // You might trigger a sync process here (e.g., from the queue) and set isSyncing = true
-        // For now, just update online status
-        setIsSyncing(false); // Assume sync completes quickly or happens elsewhere
-    };
-    const handleOffline = () => {
-        console.log("useSyncStatus: Network status changed to Offline.");
-        setIsOnline(false);
-        setIsSyncing(false); // Cannot sync offline
+    const handleOnline = async () => {
+      console.log("useSyncStatus: Network status changed to Online.");
+      setIsOnline(true);
+      setIsSyncing(true); // Indicate sync is starting
+      try {
+        // Trigger the sync process when going online
+        await processSyncQueue(handleSyncTask); // Pass the actual sync handler
+        console.log("useSyncStatus: Sync queue processing triggered.");
+      } catch (error) {
+        console.error("useSyncStatus: Error processing sync queue:", error);
+      } finally {
+        setIsSyncing(false); // Indicate sync attempt finished
+      }
     };
 
-    // Set initial state after mount
+    const handleOffline = () => {
+      console.log("useSyncStatus: Network status changed to Offline.");
+      setIsOnline(false);
+      setIsSyncing(false); // Cannot sync offline
+    };
+
     setIsOnline(navigator.onLine);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    // Initial sync attempt on load if online
+    if (navigator.onLine) {
+      handleOnline(); // Call the online handler which includes sync attempt
+    }
+
     // TODO: Implement logic to monitor custom sync queue length (e.g., from src/lib/sync/queue.ts)
-    //       and update pendingWritesCount based on queue.length.
-    // TODO: Implement logic to set/unset isSyncing based on the actual sync process triggered
-    //       when going online or periodically.
+    //       and update pendingWritesCount based on queue.length. Requires getQueue function to be exported or state management.
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, []); // Empty dependency array
 
   // Return status based on online state and placeholder counts
   return {
-      isOnline,
-      isSyncing, // Indicates if an active sync *process* is running (placeholder)
-      pendingWrites: pendingWritesCount, // Placeholder count based on custom queue (needs implementation)
-      status: isOnline ? (isSyncing ? 'syncing' : 'online') : 'offline',
+    isOnline,
+    isSyncing,
+    pendingWrites: pendingWritesCount, // Placeholder count (needs implementation)
+    status: isOnline ? (isSyncing ? 'syncing' : 'online') : 'offline',
   };
 }

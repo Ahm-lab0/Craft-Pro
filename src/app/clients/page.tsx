@@ -6,6 +6,7 @@ import Link from "next/link"; // Import Link
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"; // Assuming DashboardLayout exists
 
 export default function ClientsPage() {
+  // Removed auth checks here, ClientList handles its own loading/auth state
   return (
      <DashboardLayout>
       <div className="container mx-auto py-8">
@@ -17,6 +18,7 @@ export default function ClientsPage() {
             </Link>
           </Button>
         </div>
+        {/* ClientList now handles fetching and states internally */}
         <ClientList />
       </div>
     </DashboardLayout>
