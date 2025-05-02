@@ -26,6 +26,27 @@ export const autoFollowup = functions.pubsub.schedule('every 24 hours')
     logger.info(`Threshold date set to: ${thresholdDate.toDate().toISOString()}`);
 
     try {
+      // --- TEMPORARY TEST QUERY ---
+      try {
+          logger.info("Running temporary test query...");
+          const testQuery = await db.collectionGroup('estimates')
+              .where('clientApproval.status', '==', 'pending')
+              .where('createdAt', '<=', new Date()) // Using Date directly for simplicity in test
+              .limit(1)
+              .get();
+          logger.info(`Test query found ${testQuery.docs.length} matching documents.`);
+          if (testQuery.empty) {
+             logger.info("Test query successful (returned 0 documents - check if data exists).");
+          } else {
+               logger.info("Test query successful (returned 1+ documents).");
+          }
+      } catch (testError: any) {
+          logger.error("TEMPORARY TEST QUERY FAILED:", testError.message, testError);
+          // Log the error but continue with the main logic to see if that works
+      }
+      // --- END TEMPORARY TEST QUERY ---
+
+
       // Query estimates pending approval and older than the threshold
       const estimatesSnap = await db.collectionGroup('estimates')
         .where('clientApproval.status', '==', 'pending') // Check the approval status field
@@ -59,7 +80,8 @@ export const autoFollowup = functions.pubsub.schedule('every 24 hours')
         }
 
         // Fetch user notification preferences from their settings document
-        const settingsRef = db.doc(`users/${userId}/settings`); // Path matches rule
+        // Adjust path if settings are stored differently, e.g., directly on user doc
+        const settingsRef = db.doc(`users/${userId}/settings`); // Path assumes settings subcollection
         const settingsSnap = await settingsRef.get();
         const settingsData = settingsSnap.exists ? settingsSnap.data() : {};
 
