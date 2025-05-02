@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'QuoteCraft Pro', // Updated App Name
+  title: 'Craft Pro', // Updated App Name
   description: 'Digitize handwritten job estimates with AI.', // Updated Description
 };
 
@@ -38,3 +38,5 @@ export default function RootLayout({
     </html>
   );
 }
+
+```

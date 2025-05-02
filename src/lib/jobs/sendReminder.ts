@@ -1,3 +1,4 @@
+
 // src/lib/jobs/sendReminder.ts
 'use server'; // This function uses Firebase Admin SDK and runs on the server.
 
@@ -59,9 +60,9 @@ export async function sendFollowUpReminders(): Promise<void> {
         continue;
       }
 
-      const subject = `Reminder: Your Estimate from QuoteCraft Pro`;
+      const subject = `Reminder: Your Estimate from Craft Pro`; // Updated App Name
       // Personalize the email body
-      const body = `Hi ${data.clientName || 'Valued Client'},\n\nThis is a friendly reminder regarding the estimate (ID: ${estimateId}) we sent you on ${data.createdAt?.toDate().toLocaleDateString() || 'a recent date'}.\n\nPlease let us know if you have any questions or would like to proceed.\n\nBest regards,\nThe QuoteCraft Pro Team`; // Adjust sender name
+      const body = `Hi ${data.clientName || 'Valued Client'},\n\nThis is a friendly reminder regarding the estimate (ID: ${estimateId}) we sent you on ${data.createdAt?.toDate().toLocaleDateString() || 'a recent date'}.\n\nPlease let us know if you have any questions or would like to proceed.\n\nBest regards,\nThe Craft Pro Team`; // Adjust sender name
 
       try {
         // Send the email using the utility function
@@ -98,3 +99,4 @@ export async function sendFollowUpReminders(): Promise<void> {
 //    - Set up a cron job on a server.
 //    - The job executes a script that calls an API endpoint triggering `sendFollowUpReminders()`.
 // 3. Third-Party Schedulers: Services like EasyCron, Cron-job.org.
+

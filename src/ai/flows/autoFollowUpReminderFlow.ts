@@ -109,8 +109,8 @@ const autoFollowUpReminderInternalFlow = ai.defineFlow<
 
                 // --- Trigger email logic here ---
                 try {
-                    const subject = `Reminder: Your Estimate from QuoteCraft Pro (ID: ${estimateId})`;
-                    const body = `Hi ${data.clientName || 'Valued Client'},\n\nThis is a friendly reminder regarding the estimate we sent you on ${data.createdAt?.toDate().toLocaleDateString() || 'a recent date'}.\n\nPlease let us know if you have any questions or would like to proceed.\n\nBest regards,\nThe QuoteCraft Pro Team`;
+                    const subject = `Reminder: Your Estimate from Craft Pro (ID: ${estimateId})`; // Updated App Name
+                    const body = `Hi ${data.clientName || 'Valued Client'},\n\nThis is a friendly reminder regarding the estimate we sent you on ${data.createdAt?.toDate().toLocaleDateString() || 'a recent date'}.\n\nPlease let us know if you have any questions or would like to proceed.\n\nBest regards,\nThe Craft Pro Team`; // Updated App Name
 
                     await sendEmail(data.clientEmail, { subject, body });
                     console.log(`[Reminder Flow] Reminder email sent successfully to ${data.clientEmail} for estimate ${estimateId}.`);
@@ -144,3 +144,4 @@ export async function runAutoFollowUpReminder(input: AutoFollowUpReminderInput):
     // Call the internal flow definition
     return autoFollowUpReminderInternalFlow(input);
 }
+

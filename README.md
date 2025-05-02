@@ -1,7 +1,7 @@
 
-# Firebase Studio - QuoteCraft Pro
+# Firebase Studio - Craft Pro
 
-This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studio.
+This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 
 ## Getting Started
 
@@ -167,7 +167,8 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 *   **Offline Capabilities:**
     *   Firestore offline persistence.
     *   Local Encrypted Backup (AES-256 via `crypto-js`).
-    *   Basic Offline Task Queue (`localStorage`-based).
+    *   Offline Task Queue (`localStorage`-based, with sync mechanism).
+    *   Offline status indicator.
 *   **Export:** PDF (`jspdf`) and Excel (`exceljs`) generation with formulas.
 *   **Stripe Integration:** API route (`/api/create-stripe-checkout`) for subscription initiation.
 *   **Multilingual Support:** Setup with `i18next` for English/Spanish, including a language switcher UI.
@@ -183,6 +184,18 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
     *   UI to list and use saved templates (`EstimateTemplateList`).
 *   **Voice Notes:**
     *   UI button (`VoiceNoteButton`) to record and save voice notes attached to estimates using browser Speech Recognition.
+*   **Client Management System:**
+    *   Firestore structure for storing client data (`/users/{userId}/clients/{clientId}`).
+    *   Security rules to protect client data.
+    *   UI components (`ClientList`, `ClientForm`, `ClientSelector`) for managing clients.
+    *   Client profile page (`/clients/[clientId]`) for viewing/editing client details.
+    *   Ability to link clients to estimates (via `clientId` field in estimate).
+*   **Project Management System (Basic):**
+    *   Firestore structure for projects (`/projects/{projectId}`) and subcollections (`tasks`, `milestones`).
+    *   Security rules for project data access.
+    *   Ability to convert an Estimate into a Project (`ProjectConverter`).
+    *   UI components (`ProjectCard`, `ProjectTimeline`, `MilestoneTracker`, `TaskList`, `ProjectStatus`, `ProjectForm`) for managing projects.
+    *   Project list page (`/projects`) and detail page (`/projects/[projectId]`).
 *   **Deployment:**
     *   GitHub Actions workflow for building and deploying Next.js to Firebase Hosting.
     *   Vercel configuration for Next.js frontend deployment.
@@ -201,7 +214,7 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
         6.  **Save:** Did you save `.env.local`?
         7.  **Restart Server AGAIN:** Yes, again.
     *   **Still failing?** See detailed logs in `src/lib/firebase/config.ts` (both terminal and browser console), clear `.next` cache, check Google Cloud Console API key restrictions and enabled APIs (Identity Platform).
-*   **Firestore Permissions:** Ensure rules (`firestore.rules`) allow required access for users and potentially public tokens or cloud functions. Test rules in the Firebase console simulator. Check collection group queries require appropriate indexes.
+*   **Firestore Permissions:** Ensure rules (`firestore.rules`) allow required access for users and potentially public tokens or cloud functions. Test rules in the Firebase console simulator. Check collection group queries require appropriate indexes. Check rules for `projects`, `clients`, and their subcollections.
 *   **Email Verification:** Check spam, verify email address. Resend button might require login attempt first or entering the email. Ensure Firebase Auth email provider is enabled.
 *   **Stripe Errors:**
     *   Ensure `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID` are correct in your environment (local `.env.local` or production environment variables) and the server restarted.
@@ -215,7 +228,11 @@ This is a NextJS starter project for QuoteCraft Pro, generated in Firebase Studi
 *   **Voice Transcription Errors (Whisper - DISABLED):**
     *   The `@genkit-ai/openai` package required for Whisper transcription is currently unavailable via npm (`404 Not Found`). Voice input functionality will extract items from placeholder text.
     *   If the package becomes available, ensure `OPENAI_API_KEY` is set server-side and uncomment the related code in `genkit.config.ts`, `src/ai/ai-instance.ts`, `src/ai/flows/process-voice-estimate.ts`, and `src/app/api/voice-to-text/route.ts`.
-*   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions). Resolve any dependency conflicts reported by `pnpm install`. Use `patch-package` if necessary for temporary fixes.
+*   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions or `reactfire`/`firebase`). Resolve any dependency conflicts reported by `pnpm install`. Use `patch-package` if necessary for temporary fixes.
 *   **API Key Errors (2050 Materials / 1Build):** Ensure `2050_MATERIALS_API_KEY` and `ONEBUILD_API_KEY` are correctly set server-side (NO `NEXT_PUBLIC_` prefix) in `.env.local` (local) or environment variables (production) and the server restarted. Check API key validity and usage limits on the respective service dashboards.
 *   **Scheduled Function Errors:** Check Firebase Cloud Functions logs in the GCP console. Ensure the function has the necessary IAM permissions (e.g., Firestore access). Verify scheduler configuration (cron syntax, timezone). Test the underlying Cloud Function directly.
 *   **Build Errors:** Check the build logs in your CI/CD pipeline (GitHub Actions, Vercel) for specific errors related to TypeScript, missing dependencies, or environment variable issues during the build process. Ensure all required `NEXT_PUBLIC_` variables are available at build time if needed.
+*   **Offline Sync Errors:** Check browser console logs for errors related to `localStorage` (quota exceeded?) or the `syncFn` passed to `processSyncQueue`. Verify network status changes trigger the queue processing correctly. Check Firestore rules allow writes from the authenticated user context used by `syncFn`.
+*   **Client/Project Management Errors:** Verify Firestore rules allow read/write access for the logged-in user to `/users/{userId}/clients/{clientId}` and `/projects/{projectId}` (and subcollections). Check that `userId` is being correctly passed/used in queries and document paths. Ensure components like `ClientList`, `ProjectList` handle loading/error states correctly if Firestore reads fail.
+
+```

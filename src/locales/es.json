@@ -1,7 +1,7 @@
 
 {
-  "appName": "QuoteCraft Pro",
-  "welcome": "¡Bienvenido a QuoteCraft Pro!",
+  "appName": "Craft Pro",
+  "welcome": "¡Bienvenido a Craft Pro!",
   "estimates": "Estimaciones",
   "dashboard": "Tablero",
   "qrGenerator": "Generador QR",
@@ -78,3 +78,4 @@
   "adminAction": "Acción Administrativa"
 }
 
+```

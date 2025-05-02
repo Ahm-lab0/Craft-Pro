@@ -230,7 +230,7 @@ export default function LoginPage() {
     <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
       <Card className="w-full max-w-md shadow-lg">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl font-bold text-primary">QuoteCraft Pro</CardTitle>
+          <CardTitle className="text-2xl font-bold text-primary">Craft Pro</CardTitle>
           <CardDescription>Login to manage your estimates</CardDescription>
         </CardHeader>
         <CardContent>
@@ -345,3 +345,5 @@ export default function LoginPage() {
     </div>
   );
 }
+
+```

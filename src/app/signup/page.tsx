@@ -130,7 +130,7 @@ export default function SignupPage() {
       <Card className="w-full max-w-md shadow-lg">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold text-primary">Create Account</CardTitle>
-          <CardDescription>Enter your details to sign up for QuoteCraft Pro</CardDescription>
+          <CardDescription>Enter your details to sign up for Craft Pro</CardDescription>
         </CardHeader>
         <CardContent>
            {/* Display error message prominently */}
@@ -198,3 +198,5 @@ export default function SignupPage() {
     </div>
   );
 }
+
+```

@@ -23,7 +23,7 @@ export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }
   }
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'QuoteCraft Pro';
+  workbook.creator = 'Craft Pro'; // Updated App Name
   workbook.created = new Date();
   workbook.modified = new Date();
 
@@ -131,3 +131,4 @@ export async function generateExcel(estimate: Quote & { items?: EstimateItem[] }
       alert("An error occurred while generating the Excel file. Please check the console for details.");
   }
 }
+

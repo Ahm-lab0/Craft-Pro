@@ -1,3 +1,4 @@
+
 // services/file-service.ts
 import type { ProjectFile } from '@/types/project'; // Import the ProjectFile type
 
@@ -39,7 +40,7 @@ export class ProjectFileService {
     try {
         const handle = await window.showSaveFilePicker({
         types: [{
-            description: 'QuoteCraft Pro Project', // Updated App Name
+            description: 'Craft Pro Project', // Updated App Name
             accept: {'application/json': [this.FILE_EXTENSION]},
         }],
         suggestedName: `New Project${this.FILE_EXTENSION}`, // Suggest a name
@@ -104,7 +105,7 @@ export class ProjectFileService {
     try {
         const [handle] = await window.showOpenFilePicker({
         types: [{
-            description: 'QuoteCraft Pro Projects', // Updated App Name
+            description: 'Craft Pro Projects', // Updated App Name
             accept: {'application/json': [this.FILE_EXTENSION]},
         }],
         multiple: false, // Ensure only one file can be selected
@@ -207,3 +208,5 @@ function MyProjectComponent() {
 // 5. Type Safety: Assumes `ProjectFile` type is defined correctly in `types/project.ts`.
 // 6. UUID: Uses `crypto.randomUUID()` which is standard in modern browsers/Node.js.
 // 7. JSON Parsing: Includes basic validation after parsing JSON. Consider using Zod for more robust validation if the file format is complex.
+
+```
