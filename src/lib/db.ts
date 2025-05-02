@@ -10,7 +10,14 @@ import type { FileMetadata } from '@/types/file-metadata'; // Assuming this type
 export class ProjectFilesDB extends Dexie {
   // 'files' table stores the FileMetadata objects.
   // The string is the type of the primary key (id).
-  files!: Table<FileMetadata, string>;
+  files!: Table<FileMetadata, string>; // Use the imported FileMetadata type
+
+  // Define the structure for the file handles store if you decide to store them (with custom serialization)
+  // Using 'string' as the key type (e.g., storageKey from FileVersion)
+  // Using `any` for the value type as FileSystemFileHandle isn't directly supported.
+  // WARNING: Storing handles directly might not work reliably without addons/serialization.
+  // Consider storing metadata only and retrieving handles via FileManager when needed.
+  fileHandles!: Table<any, string>;
 
   constructor() {
     super('ProjectFilesDB'); // Database name
@@ -19,15 +26,19 @@ export class ProjectFilesDB extends Dexie {
       // Schema definition: 'primaryKey, index1, index2, ...'
       // 'id' is the primary key. 'projectId' and 'name' are indexed for querying.
       files: 'id, projectId, name',
-      // Note: The 'fileHandles' store from the request is omitted here
-      // because FileSystemFileHandle cannot be directly stored in Dexie by default.
-      // FileManager service already handles handle storage using raw IndexedDB.
+      // Schema for fileHandles: 'primaryKey' (e.g., storageKey)
+      // Indexing might not be necessary if always accessed by key.
+      fileHandles: 'id' // Assuming the key is named 'id' in the stored object
     });
   }
 }
 
 // Create a singleton instance of the database
 export const db = new ProjectFilesDB();
+
+// Define the AppDB type based on the actual class structure
+export type AppDB = ProjectFilesDB;
+
 
 // Example of how you might use this db instance elsewhere:
 /*
@@ -45,6 +56,10 @@ async function addFileMetadata(metadata: FileMetadata) {
 
 async function getFilesForProject(projectId: string): Promise<FileMetadata[]> {
   try {
+    // Ensure DB is open before querying
+    if (!db.isOpen()) {
+       await db.open();
+    }
     return await db.files.where('projectId').equals(projectId).toArray();
   } catch (error) {
     console.error(`Failed to get files for project ${projectId}: ${error}`);
