@@ -4,6 +4,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Import admin app initializer
 import { getAuth as getAdminAuth } from 'firebase-admin/auth'; // Import admin auth
 import { getFirestore } from 'firebase-admin/firestore'; // Import admin Firestore
+import { logError } from "@/lib/error-logging"; // Import the error logging utility
 
 // Initialize Stripe with secret key from environment variables
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
@@ -15,25 +16,9 @@ const stripe = stripeSecretKey ? new Stripe(stripeSecretKey, {
     apiVersion: '2023-08-16', // Use a specific API version
 }) : null;
 
-// Function to log general Stripe errors to Firestore
-async function logStripeError(error: any, userId?: string | null, context?: string) {
-    try {
-        const adminApp = getFirebaseAdminApp();
-        const db = getFirestore(adminApp);
-        await db.collection('errors').add({
-            type: 'stripe',
-            message: error.message || 'Unknown Stripe error',
-            code: error.code,
-            statusCode: error.statusCode,
-            userId: userId || null,
-            timestamp: new Date(),
-            context: context || 'create-account-link',
-            rawError: error.toString(),
-        });
-        console.log('Stripe error logged to Firestore.');
-    } catch (logError) {
-        console.error('Failed to log Stripe error to Firestore:', logError);
-    }
+// Function to log general Stripe errors to Firestore (Using the new utility)
+async function logStripeError(error: any, context: string, userId?: string | null, accountId?: string | null) {
+    await logError(`stripe_${context}`, error, userId, { stripeAccountId: accountId });
 }
 
 // Function to log Stripe activity
@@ -50,8 +35,10 @@ async function logStripeActivity(userId: string | null, action: string, details:
             details: details,
         });
         console.log(`Stripe activity logged: ${action} for user ${userId}`);
-    } catch (logError) {
+    } catch (logError: any) {
         console.error(`Failed to log Stripe activity (${action}) for user ${userId}:`, logError);
+        // Log this secondary logging error
+        await logError('activity_logging_failure', logError, userId, { failedAction: action });
     }
 }
 
@@ -60,6 +47,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // Ensure Stripe is initialized
   if (!stripe) {
     console.error("Stripe is not initialized. Missing STRIPE_SECRET_KEY.");
+    // Log this configuration error
+    await logError('stripe_config_error', new Error("STRIPE_SECRET_KEY is missing."), null, { context: 'create-account-link' });
     return res.status(500).json({ error: "Stripe configuration error." });
   }
 
@@ -71,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           return res.status(200).json({ message: 'Stripe key appears valid.' });
       } catch (error: any) {
           console.error('Stripe API Key Validation Error:', error.message);
-          await logStripeError(error, null, 'key-validation'); // Log validation error
+          await logStripeError(error, 'key-validation'); // Log validation error
           return res.status(500).json({ error: 'Stripe key is invalid or Stripe API is unavailable.', details: error.message });
       }
   }
@@ -87,12 +76,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let userIdFromToken: string | null = null;
   let userEmail: string | undefined;
   let account: Stripe.Account | null = null;
+  const contextInfo = { apiRoute: '/api/stripe/create-account-link' };
 
   try {
       // Validate user session using Firebase Admin SDK
       const authorizationHeader = req.headers.authorization;
       if (!authorizationHeader || !authorizationHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ error: 'Unauthorized: Missing or invalid Authorization header.' });
+        const authError = new Error('Unauthorized: Missing or invalid Authorization header.');
+        await logError('auth_missing_header', authError, null, contextInfo);
+        return res.status(401).json({ error: authError.message });
       }
       const token = authorizationHeader.split('Bearer ')[1];
 
@@ -104,6 +96,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         console.log(`Stripe Connect: Verified user ${userIdFromToken}`);
       } catch (authError: any) {
         console.error("Stripe Connect: Firebase token verification failed:", authError);
+        await logError('auth_token_verification_failed', authError, null, contextInfo);
         return res.status(401).json({ error: `Authentication failed: ${authError.message}` });
       }
 
@@ -111,6 +104,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const userIdFromBody = req.body.userId;
       if (userIdFromBody && userIdFromToken !== userIdFromBody) {
          console.warn(`Stripe Connect: User ID mismatch. Token UID: ${userIdFromToken}, Body UID: ${userIdFromBody}`);
+         const mismatchError = new Error('User ID mismatch between token and request body.');
+         await logError('auth_user_id_mismatch', mismatchError, userIdFromToken, { ...contextInfo, bodyUserId: userIdFromBody });
          return res.status(400).json({ error: 'User ID mismatch.' });
       }
 
@@ -118,7 +113,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const appUrl = process.env.NEXT_PUBLIC_APP_URL;
       if (!appUrl) {
           console.error("CRITICAL: NEXT_PUBLIC_APP_URL environment variable is not set.");
-          throw new Error("Application URL configuration error."); // Throw to be caught below
+          const configError = new Error("Application URL configuration error (NEXT_PUBLIC_APP_URL missing).");
+           await logError('config_missing_app_url', configError, userIdFromToken, contextInfo);
+          throw configError; // Throw to be caught by outer catch
       }
 
       // Create a Stripe Express account
@@ -143,7 +140,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           await logStripeActivity(userIdFromToken, 'create_stripe_account', { accountId: account.id, email: userEmail });
       } catch (stripeAccError: any) {
           console.error("Stripe API Error (Account Creation):", stripeAccError);
-          await logStripeError(stripeAccError, userIdFromToken, 'account-creation');
+          await logStripeError(stripeAccError, 'account-creation', userIdFromToken);
           throw new Error(`Stripe account creation failed: ${stripeAccError.message}`);
       }
 
@@ -161,21 +158,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           await logStripeActivity(userIdFromToken, 'create_stripe_account_link', { accountId: account.id });
       } catch (stripeLinkError: any) {
           console.error("Stripe API Error (Account Link Creation):", stripeLinkError);
-          await logStripeError(stripeLinkError, userIdFromToken, 'account-link-creation');
+          await logStripeError(stripeLinkError, 'account-link-creation', userIdFromToken, account.id);
            // Attempt to deactivate the partially created account if link creation fails
            if (account) {
              try {
                  await stripe.accounts.update(account.id, { active: false });
                  await logStripeActivity(userIdFromToken, 'deactivate_stripe_account_on_link_fail', { accountId: account.id });
                  console.log(`Deactivated partially created Stripe account ${account.id} due to link failure.`);
-             } catch (deactivationError) {
+             } catch (deactivationError: any) {
                  console.error(`Failed to deactivate partially created Stripe account ${account?.id}:`, deactivationError);
                  // Log this secondary error as well
-                 await logStripeError(deactivationError, userIdFromToken, 'account-deactivation-on-link-fail');
+                 await logStripeError(deactivationError, 'account-deactivation-on-link-fail', userIdFromToken, account.id);
              }
            }
           throw new Error(`Stripe account link creation failed: ${stripeLinkError.message}`);
       }
+
+       if (!accountLink || !accountLink.url) {
+          const noUrlError = new Error("Stripe did not return an account link URL.");
+          await logError('stripe_no_account_link_url', noUrlError, userIdFromToken, { ...contextInfo, accountId: account.id });
+          throw noUrlError;
+       }
 
       // Return the onboarding URL
       res.status(200).json({ url: accountLink.url });
@@ -184,8 +187,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // General error handling for issues caught above or other unexpected errors
     console.error("Stripe Connect API error (Outer Catch):", err);
     // Log if not already logged in specific blocks
-     if (!err.message?.includes('Stripe')) { // Avoid double logging Stripe errors
-         await logStripeError(err, userIdFromToken);
+     if (!err.message?.includes('Stripe') && !err.message?.includes('Authentication failed') && !err.message?.includes('User ID mismatch') && !err.message?.includes('configuration error')) {
+         await logError('stripe_connect_api_general', err, userIdFromToken, { ...contextInfo, accountId: account?.id });
      }
     res.status(500).json({ error: err.message || "Stripe connection failed" });
   }

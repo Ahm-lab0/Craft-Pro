@@ -4,6 +4,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Use admin app initializer
 import { getAuth as getAdminAuth } from 'firebase-admin/auth'; // Import admin auth
 import { getFirestore } from 'firebase-admin/firestore'; // Import admin Firestore
+import { logError } from "@/lib/error-logging"; // Import the error logging utility
 
 // Initialize Stripe with secret key
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
@@ -14,26 +15,9 @@ const stripe = stripeSecretKey ? new Stripe(stripeSecretKey, {
     apiVersion: '2023-08-16', // Use your desired API version
 }) : null;
 
-// Function to log general Stripe errors to Firestore
-async function logStripeError(error: any, userId?: string | null, accountId?: string | null) {
-    try {
-        const adminApp = getFirebaseAdminApp();
-        const db = getFirestore(adminApp);
-        await db.collection('errors').add({
-            type: 'stripe',
-            message: error.message || 'Unknown Stripe error',
-            code: error.code,
-            statusCode: error.statusCode,
-            userId: userId || null,
-            stripeAccountId: accountId || null, // Log the target account ID
-            timestamp: new Date(),
-            context: 'create-login-link',
-            rawError: error.toString(),
-        });
-        console.log('Stripe error logged to Firestore.');
-    } catch (logError) {
-        console.error('Failed to log Stripe error to Firestore:', logError);
-    }
+// Function to log general Stripe errors to Firestore (Using the new utility)
+async function logStripeError(error: any, context: string, userId?: string | null, accountId?: string | null) {
+     await logError(`stripe_${context}`, error, userId, { stripeAccountId: accountId });
 }
 
 // Function to log Stripe activity
@@ -50,8 +34,10 @@ async function logStripeActivity(userId: string | null, action: string, details:
             details: details,
         });
         console.log(`Stripe activity logged: ${action} for user ${userId}`);
-    } catch (logError) {
+    } catch (logError: any) {
         console.error(`Failed to log Stripe activity (${action}) for user ${userId}:`, logError);
+        // Log this secondary logging error
+        await logError('activity_logging_failure', logError, userId, { failedAction: action });
     }
 }
 
@@ -65,21 +51,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Ensure Stripe is initialized
     if (!stripe) {
         console.error("Stripe is not initialized. Missing STRIPE_SECRET_KEY.");
+        await logError('stripe_config_error', new Error("STRIPE_SECRET_KEY is missing."), null, { context: 'create-login-link' });
         return res.status(500).json({ error: "Stripe configuration error." });
     }
 
     let userIdFromToken: string | null = null;
     const { accountId } = req.body;
+    const contextInfo = { apiRoute: '/api/stripe/create-login-link', stripeAccountId: accountId };
 
     if (!accountId || typeof accountId !== 'string') {
-        return res.status(400).json({ error: "Missing or invalid Stripe account ID." });
+        const inputError = new Error("Missing or invalid Stripe account ID in request body.");
+        await logError('input_validation_failed', inputError, null, contextInfo);
+        return res.status(400).json({ error: inputError.message });
     }
 
     try {
         // --- User Authentication ---
         const authorizationHeader = req.headers.authorization;
         if (!authorizationHeader || !authorizationHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Unauthorized: Missing or invalid Authorization header.' });
+            const authError = new Error('Unauthorized: Missing or invalid Authorization header.');
+            await logError('auth_missing_header', authError, null, contextInfo);
+            return res.status(401).json({ error: authError.message });
         }
         const token = authorizationHeader.split('Bearer ')[1];
 
@@ -90,6 +82,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             console.log("User authenticated successfully:", userIdFromToken);
         } catch (authError: any) {
             console.error("Stripe Login Link: Firebase token verification failed:", authError);
+            await logError('auth_token_verification_failed', authError, null, contextInfo);
             return res.status(401).json({ error: `Authentication failed: ${authError.message}` });
         }
         // --- End User Authentication ---
@@ -104,13 +97,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             await logStripeActivity(userIdFromToken, 'create_stripe_login_link', { accountId: accountId });
         } catch(stripeError: any) {
             console.error(`Stripe API Error (Login Link Creation) for account ${accountId}:`, stripeError);
-            await logStripeError(stripeError, userIdFromToken, accountId); // Log the error
+            await logStripeError(stripeError, 'login-link-creation', userIdFromToken, accountId); // Log the error
             throw new Error(`Stripe login link creation failed: ${stripeError.message}`); // Re-throw
         }
 
 
         if (!loginLink || !loginLink.url) {
-             throw new Error("Stripe did not return a login link URL.");
+             const noUrlError = new Error("Stripe did not return a login link URL.");
+             await logError('stripe_no_login_link_url', noUrlError, userIdFromToken, contextInfo);
+             throw noUrlError;
         }
 
         console.log(`Login link generated successfully for account: ${accountId}`);
@@ -119,8 +114,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } catch (err: any) {
         console.error(`Error creating Stripe login link for account ${accountId} (Outer Catch):`, err);
          // Log if not already logged in specific block
-        if (!err.message?.includes('Stripe')) {
-            await logStripeError(err, userIdFromToken, accountId);
+        if (!err.message?.includes('Stripe') && !err.message?.includes('Authentication failed') && !err.message?.includes('Missing or invalid')) {
+            await logError('stripe_login_link_api_general', err, userIdFromToken, contextInfo);
         }
         res.status(500).json({ error: err.message || "Failed to create Stripe login link." });
     }

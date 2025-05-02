@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Use the admin app initializer
 import { getAuth as getAdminAuth } from 'firebase-admin/auth'; // Import Firebase Admin Auth
 import { getFirestore } from 'firebase-admin/firestore'; // Import admin Firestore
+import { logError } from "@/lib/error-logging"; // Import the error logging utility
 
 // Ensure Stripe secret key is loaded correctly from environment variables
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
@@ -20,25 +21,9 @@ const stripe = stripeSecretKey ? new Stripe(stripeSecretKey, {
 const stripePriceId = process.env.STRIPE_PRICE_ID;
 const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 
-// Function to log Stripe errors to Firestore
-async function logStripeError(error: any, userId?: string | null, context?: string) {
-    try {
-        const adminApp = getFirebaseAdminApp();
-        const db = getFirestore(adminApp);
-        await db.collection('errors').add({
-            type: 'stripe',
-            message: error.message || 'Unknown Stripe error',
-            code: error.code, // Include Stripe error code if available
-            statusCode: error.statusCode, // Include status code if available
-            userId: userId || null, // Log the user ID if available
-            timestamp: new Date(),
-            context: context || 'create-stripe-checkout', // Context where error occurred
-            rawError: error.toString(), // Log the raw error string
-        });
-        console.log('Stripe error logged to Firestore.');
-    } catch (logError) {
-        console.error('Failed to log Stripe error to Firestore:', logError);
-    }
+// Function to log Stripe errors to Firestore (Using the new utility)
+async function logStripeError(error: any, context: string, userId?: string | null, details?: Record<string, any>) {
+    await logError(`stripe_${context}`, error, userId, details);
 }
 
 // Function to log Stripe activity
@@ -55,16 +40,20 @@ async function logStripeActivity(userId: string | null, action: string, details:
             details: details,
         });
         console.log(`Stripe activity logged: ${action} for user ${userId}`);
-    } catch (logError) {
+    } catch (logError: any) {
         console.error(`Failed to log Stripe activity (${action}) for user ${userId}:`, logError);
+        // Log this secondary logging error
+        await logError('activity_logging_failure', logError, userId, { failedAction: action });
     }
 }
 
 
 export async function POST(req: NextRequest) {
+  const contextInfo = { apiRoute: '/api/create-stripe-checkout' };
   // --- Pre-checks ---
   if (!stripe) {
     console.error("Stripe is not initialized. Missing STRIPE_SECRET_KEY.");
+    await logError('stripe_config_error', new Error("STRIPE_SECRET_KEY is missing."), null, contextInfo);
     return new NextResponse(
       JSON.stringify({ error: { statusCode: 500, message: "Stripe configuration error." } }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
@@ -72,13 +61,16 @@ export async function POST(req: NextRequest) {
   }
   if (!stripePriceId) {
     console.error("Stripe Price ID (STRIPE_PRICE_ID) is not configured.");
+    await logError('stripe_config_error', new Error("STRIPE_PRICE_ID is missing."), null, contextInfo);
     return new NextResponse(
       JSON.stringify({ error: { statusCode: 500, message: "Stripe price configuration error." } }),
+      { status: 500, headers: { 'Content-Type': 'application/json' } },
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
   }
   if (!appUrl) {
      console.error("Application URL (NEXT_PUBLIC_APP_URL) is not configured.");
+      await logError('config_missing_app_url', new Error("NEXT_PUBLIC_APP_URL is missing."), null, contextInfo);
      return new NextResponse(
        JSON.stringify({ error: { statusCode: 500, message: "Application URL configuration error." } }),
        { status: 500, headers: { 'Content-Type': 'application/json' } }
@@ -90,24 +82,38 @@ export async function POST(req: NextRequest) {
 
   try {
     // --- Get Data and Verify Token ---
-    const { token } = await req.json();
-    if (!token) {
-        return new NextResponse(
-            JSON.stringify({ error: { statusCode: 400, message: "Authentication token is missing." } }),
+    let token: string | undefined;
+    try {
+        const { token: reqToken } = await req.json();
+        if (!reqToken || typeof reqToken !== 'string') {
+            throw new Error("Authentication token is missing or invalid.");
+        }
+        token = reqToken;
+    } catch (jsonError: any) {
+         const reqError = new Error(`Invalid request body: ${jsonError.message}`);
+         await logError('request_body_parse_error', reqError, null, contextInfo);
+         return new NextResponse(
+            JSON.stringify({ error: { statusCode: 400, message: reqError.message } }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
         );
     }
 
-    const adminApp = getFirebaseAdminApp(); // Get initialized Firebase Admin app
-    const decodedToken = await getAdminAuth(adminApp).verifyIdToken(token);
-    userUid = decodedToken.uid; // Assign userId after successful verification
-    userEmail = decodedToken.email;
+    try {
+        const adminApp = getFirebaseAdminApp(); // Get initialized Firebase Admin app
+        const decodedToken = await getAdminAuth(adminApp).verifyIdToken(token);
+        userUid = decodedToken.uid; // Assign userId after successful verification
+        userEmail = decodedToken.email;
 
-    if (!userUid || !userEmail) {
-      throw new Error("Failed to verify token or extract user details.");
-    }
+        if (!userUid || !userEmail) {
+          throw new Error("Failed to extract user details from token.");
+        }
+        console.log(`Verified user ${userEmail} (${userUid}) for Stripe checkout.`);
+     } catch (authError: any) {
+         console.error("Stripe Checkout: Firebase token verification failed:", authError);
+         await logError('auth_token_verification_failed', authError, null, contextInfo);
+         throw new Error(`Authentication failed: ${authError.message}`); // Re-throw for outer catch
+     }
 
-    console.log(`Verified user ${userEmail} (${userUid}) for Stripe checkout.`);
 
     // --- Create Stripe Checkout Session ---
     let session: Stripe.Checkout.Session;
@@ -136,13 +142,15 @@ export async function POST(req: NextRequest) {
         await logStripeActivity(userUid, 'create_stripe_checkout_session', { sessionId: session.id, priceId: stripePriceId, email: userEmail });
     } catch (stripeError: any) {
         console.error("Stripe API Error (Checkout Session Creation):", stripeError);
-        await logStripeError(stripeError, userUid, 'checkout-session-creation'); // Log the error to Firestore
+        await logStripeError(stripeError, 'checkout-session-creation', userUid); // Log the error to Firestore
         throw new Error(`Stripe session creation failed: ${stripeError.message}`); // Re-throw to be caught by outer catch
     }
 
 
     if (!session.url) {
-      throw new Error("Stripe session URL was not generated.");
+      const noUrlError = new Error("Stripe session URL was not generated.");
+      await logError('stripe_no_checkout_url', noUrlError, userUid, { ...contextInfo, sessionId: session.id });
+      throw noUrlError;
     }
 
     // --- Return Session URL ---
@@ -150,15 +158,15 @@ export async function POST(req: NextRequest) {
 
   } catch (error: any) {
     console.error("Stripe Checkout API Error (Outer Catch):", error);
-    // If the error wasn't logged above (e.g., auth error), log it now
-    if (!error.message?.includes('Stripe session creation failed')) { // Avoid double logging
-       await logStripeError(error, userUid, 'checkout-handler');
+    // Log if not already logged in specific blocks
+    if (!error.message?.includes('Stripe') && !error.message?.includes('Authentication failed') && !error.message?.includes('Invalid request body') && !error.message?.includes('configuration error')) {
+       await logError('stripe_checkout_api_general', error, userUid, contextInfo);
     }
     // Provide a more generic error message to the client
     let clientMessage = "An error occurred during the checkout process.";
     if (error.type === 'StripeCardError') {
         clientMessage = error.message; // Show Stripe's card error message directly
-    } else if (error.code === 'auth/id-token-expired' || error.code === 'auth/argument-error') {
+    } else if (error.message?.includes('Authentication failed')) {
         clientMessage = "Authentication error. Please log in again.";
     }
 
