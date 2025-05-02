@@ -9,6 +9,7 @@
 
 // Export functions from separate files
 export { autoFollowup } from "./auto-followup";
+export { scheduledMaterialSync } from "./material-sync"; // Export the new function
 
 // Example HTTP function (remove if not needed)
 // import {onRequest} from "firebase-functions/v2/https";
