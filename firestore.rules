@@ -2,94 +2,85 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // User-specific estimates
     match /users/{userId}/estimates/{estimateId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId && request.auth.token.email_verified == true;
-      // Allow public read via token (for approval page)
-      allow get: if request.query.publicToken == resource.data.publicToken;
-      // Allow public update via token (for approval form submission)
-      // Ensure only clientApproval is updated publicly
-      allow update: if request.query.publicToken == resource.data.publicToken
-                      && request.resource.data.keys().hasOnly(['clientApproval']);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // Allow access to voice notes subcollection
+      match /voiceNotes/{noteId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == userId // Ensure user matches parent document
+          && request.auth.token.email_verified == true;
+      }
     }
 
-    // User-specific estimate templates
-    match /users/{userId}/estimateTemplates/{templateId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId && request.auth.token.email_verified == true;
-    }
+     match /users/{userId}/estimateTemplates/{templateId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+     }
 
-    // User-specific clients
-    match /users/{userId}/clients/{clientId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId
-        && request.auth.token.email_verified == true;
-    }
-
-     // User-specific voice notes within estimates
-    match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
-      // Only allow the user who owns the estimate to read/write notes
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId // Check against the user ID in the path
-        && request.auth.token.email_verified == true;
-    }
-
-    // User settings
-    match /users/{userId}/settings {
-      allow read, write: if request.auth != null && request.auth.uid == userId && request.auth.token.email_verified == true;
-    }
-
-    // User-specific monthly reports
     match /users/{userId}/reports/{reportId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId && request.auth.token.email_verified == true;
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null && request.auth.uid == userId; // Typically restricted, check if needed
     }
 
-    // Material Cache - Allow authenticated reads, restrict writes to admin/backend
-    match /materialCache/{country} {
-      allow read: if request.auth != null && request.auth.token.email_verified == true;
-      // Allow writes only if user has an admin claim (or from backend/functions)
-      allow write: if request.auth != null && request.auth.token.admin == true;
-      // Allow reads by scheduled functions (no auth) - BE CAREFUL WITH THIS
-      // Consider using authenticated function calls instead if possible
-      // allow read: if request.auth == null; // Uncomment ONLY if scheduled function runs unauthenticated
+    match /users/{userId}/settings {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Projects - Only owner can read/write
-    match /projects/{projectId} {
+    // Rules for public estimate access via token
+    match /{path=**}/estimates/{estimateId} {
+      // Allow public read if a valid publicToken is provided in the query (or part of the path, depending on implementation)
+      // THIS IS A SIMPLISTIC RULE, refine based on actual query/access pattern
+      // Option 1: If token is in the URL path segment (less common for queries)
+      // allow get: if resource.data.publicToken == estimateId; // If estimateId *is* the token
+      // Option 2: If token is checked server-side before fetch, this rule might not be needed for reads
+      // Allow public update *only* for specific fields (clientApproval) if token matches
+      // This requires careful request validation
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval', 'status'])
+                       && resource.data.publicToken != null
+                       // && request.query.token == resource.data.publicToken // Cannot access query params directly in rules
+                       // Public updates need careful consideration. Usually done via backend function/API with token validation.
+                       // Placeholder - Requires server-side validation or callable function for secure public updates.
+                       && false; // Disable direct public update via rules for now
+
+      // Allow authenticated user access (redundant if covered by /users/{userId}/estimates rule)
+      allow get: if request.auth != null && request.auth.uid == resource.data.userId;
+    }
+
+
+     match /materialCache/{country} {
+      // Allow authenticated users to read cached material data
+      allow read: if request.auth != null;
+      // Restrict write access, e.g., only allow admin roles or server-side functions
+      // Option 1: Admin Role (requires custom claims setup)
+      // allow write: if request.auth != null && request.auth.token.admin == true;
+      // Option 2: Allow only server-side (no direct client writes)
+      allow write: if false; // Disallow direct client writes
+    }
+
+     match /projects/{projectId} {
+      // Allow read/write only if the user is authenticated and their UID matches the 'userId' field in the project document
       allow read, write: if request.auth != null
-        && request.auth.token.email_verified == true
         && resource.data.userId == request.auth.uid;
 
-      // Tasks within projects - Only project owner can read/write
-      match /tasks/{taskId} {
-        // get() reads the parent project document to verify ownership
-        allow read, write: if request.auth != null
-          && request.auth.token.email_verified == true
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
-      }
-       // Milestones within projects - Only project owner can read/write
-      match /milestones/{milestoneId} {
+       // Rules for subcollections (tasks, milestones) inherit access check from parent
+       match /tasks/{taskId} {
          allow read, write: if request.auth != null
-          && request.auth.token.email_verified == true
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
-      }
-    }
+           // Check if the user accessing the task is the owner of the parent project
+           && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+       }
+        match /milestones/{milestoneId} {
+            allow read, write: if request.auth != null
+            && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+        }
+     }
 
-
-    // Voice Logs - Allow only create by authenticated user, restrict read/update/delete
-     match /voiceLogs/{logId} {
-        allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
-        allow read, update, delete: if false; // Or allow admin read if needed: request.auth.token.admin == true
+     match /users/{userId}/clients/{clientId} {
+        allow read, write: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
      }
 
 
-    // Mail collection for Trigger Email Extension (if used)
-    match /mail/{docId} {
-      allow create: if request.auth != null; // Allow authenticated users to trigger emails
-    }
-
-     // Default deny all other access
-     match /{document=**} {
-      allow read, write: if false;
-     }
+    // Add other rules as needed
   }
 }
