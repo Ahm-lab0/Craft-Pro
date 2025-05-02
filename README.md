@@ -1,5 +1,5 @@
 
-# Firebase Studio - Craft Pro
+# Craft Pro
 
 This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 
@@ -42,11 +42,14 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
         # If the package becomes available, uncomment the related code and add your key here.
         # OPENAI_API_KEY=YOUR_OPENAI_API_KEY
 
-        # === REQUIRED Stripe Integration (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
+        # === REQUIRED Stripe Integration ===
         # From Stripe Dashboard > Developers > API keys
-        STRIPE_SECRET_KEY=YOUR_STRIPE_SECRET_KEY
+        STRIPE_SECRET_KEY=YOUR_STRIPE_SECRET_KEY # Server-side, NO 'NEXT_PUBLIC_'
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=YOUR_STRIPE_PUBLISHABLE_KEY # Client-side, NEEDS 'NEXT_PUBLIC_'
         # From Stripe Dashboard > Products > Your Product > Pricing (e.g., price_xxxx)
-        STRIPE_PRICE_ID=YOUR_STRIPE_PRICE_ID
+        STRIPE_PRICE_ID=YOUR_STRIPE_PRICE_ID # Server-side, NO 'NEXT_PUBLIC_'
+        # From Stripe Dashboard > Developers > Webhooks > Your Endpoint Signing secret
+        STRIPE_WEBHOOK_SECRET=YOUR_STRIPE_WEBHOOK_SECRET # Server-side, NO 'NEXT_PUBLIC_'
 
         # === REQUIRED App URL (Client-side, NEEDS 'NEXT_PUBLIC_') ===
         # Set to your development server URL locally, and production URL in deployment secrets
@@ -79,9 +82,10 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
         # Get your API key from 2050 Materials website
         2050_MATERIALS_API_KEY=YOUR_2050_MATERIALS_API_KEY
 
-        # === REQUIRED 1Build API Key (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
+        # === REQUIRED 1Build API Key (Client-side, NEEDS 'NEXT_PUBLIC_') - Used in Genkit flow via Client ---
+        # NOTE: This is less ideal for security. A server-side API route calling the flow is preferred.
         # Get your API key from 1Build (https://1build.com/)
-        ONEBUILD_API_KEY=YOUR_1BUILD_API_KEY
+        NEXT_PUBLIC_1BUILD_API_KEY=YOUR_1BUILD_API_KEY
         ```
     *   **Save the file.**
     *   **✅ RESTART YOUR DEVELOPMENT SERVER (MANDATORY!):** Stop (`Ctrl+C`) and restart (`pnpm dev`) your development server. Next.js only reads `.env.local` on startup.
@@ -91,10 +95,10 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
     *   **For Production (Vercel/Firebase Hosting/GitHub Actions):** Use your hosting provider's environment variable management (e.g., Vercel Environment Variables, GitHub Secrets).
         *   **Crucially, set `NEXT_PUBLIC_APP_URL` to your actual production domain** (e.g., `https://your-app.vercel.app`).
         *   Store `FIREBASE_SERVICE_ACCOUNT` JSON securely in your hosting provider's secrets or environment variables (don't use the file path method in production).
-        *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `2050_MATERIALS_API_KEY`, and `ONEBUILD_API_KEY` as secrets/environment variables.
+        *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `2050_MATERIALS_API_KEY`, and `NEXT_PUBLIC_1BUILD_API_KEY` as secrets/environment variables. Note the `NEXT_PUBLIC_` differences.
         *   If the OpenAI package issue is resolved, store `OPENAI_API_KEY` as a secret as well.
         *   Ensure the environment variables used in the GitHub Actions workflows (`deploy.yml`, `flutter-mobile.yml`) are configured as Secrets in your GitHub repository settings.
-    *   `NEXT_PUBLIC_ENCRYPTION_KEY` and `NEXT_PUBLIC_QR_LINK_SECRET` are exposed client-side. While necessary for client-side encryption/decryption in this setup, be aware of the implications. For higher security, consider server-side encryption or user-derived keys.
+    *   `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_1BUILD_API_KEY` are exposed client-side. While necessary for client-side encryption/decryption, Stripe Elements, and the current 1Build flow setup, be aware of the implications. For higher security, consider server-side encryption or user-derived keys, and use API routes for sensitive external API calls.
 
 3.  **Run the Development Server:**
     ```bash
@@ -170,7 +174,11 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
     *   Offline Task Queue (`localStorage`-based, with sync mechanism).
     *   Offline status indicator.
 *   **Export:** PDF (`jspdf`) and Excel (`exceljs`) generation with formulas.
-*   **Stripe Integration:** API route (`/api/create-stripe-checkout`) for subscription initiation.
+*   **Stripe Integration:**
+    *   API route (`/api/create-stripe-checkout`) for subscription initiation.
+    *   Stripe Connect onboarding flow (`/api/stripe/create-account-link`).
+    *   Stripe webhook handler (`/api/stripe/webhook`) for account updates and payment events.
+    *   UI components for Stripe Connect (`PaymentOnboarding`, `StripeStatusBadge`, `StripeDashboardLink`).
 *   **Multilingual Support:** Setup with `i18next` for English/Spanish, including a language switcher UI.
 *   **Admin Features:** Functions for setting user roles (`setUserRole`). Role-based access control example (`requireAdminRole`).
 *   **Scheduled Jobs (Firebase Functions):**
@@ -196,6 +204,11 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
     *   Ability to convert an Estimate into a Project (`ProjectConverter`).
     *   UI components (`ProjectCard`, `ProjectTimeline`, `MilestoneTracker`, `TaskList`, `ProjectStatus`, `ProjectForm`) for managing projects.
     *   Project list page (`/projects`) and detail page (`/projects/[projectId]`).
+*   **Local Project File Handling:**
+    *   Service (`ProjectFileService`) to create, open, and save project files locally using the File System Access API.
+    *   Service (`FileManager`) to manage references to these local file handles using IndexedDB.
+    *   UI components (`ProjectManager`, `FileImporter`, `FileViewer`, `PDFViewer`, `DXFViewer`) to interact with local files.
+    *   Service (`FirestoreSync`) to manually sync local project data to Firestore.
 *   **Deployment:**
     *   GitHub Actions workflow for building and deploying Next.js to Firebase Hosting.
     *   Vercel configuration for Next.js frontend deployment.
@@ -217,8 +230,9 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 *   **Firestore Permissions:** Ensure rules (`firestore.rules`) allow required access for users and potentially public tokens or cloud functions. Test rules in the Firebase console simulator. Check collection group queries require appropriate indexes. Check rules for `projects`, `clients`, and their subcollections.
 *   **Email Verification:** Check spam, verify email address. Resend button might require login attempt first or entering the email. Ensure Firebase Auth email provider is enabled.
 *   **Stripe Errors:**
-    *   Ensure `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID` are correct in your environment (local `.env.local` or production environment variables) and the server restarted.
+    *   Ensure `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` are correct in your environment (local `.env.local` or production environment variables) and the server restarted.
     *   Check the Stripe Dashboard logs for specific API errors.
+    *   Check the webhook logs in your Stripe dashboard and the server-side logs (`/api/stripe/webhook`) for processing errors. Ensure the webhook endpoint is correctly configured in Stripe and the `STRIPE_WEBHOOK_SECRET` matches.
     *   Verify `NEXT_PUBLIC_APP_URL` is correct for redirects in your environment.
 *   **Encryption Errors:** Ensure `NEXT_PUBLIC_ENCRYPTION_KEY` and `NEXT_PUBLIC_QR_LINK_SECRET` are set in your environment and the server restarted. Use strong keys. Mismatched keys between encryption and decryption will cause failures.
 *   **Admin SDK Errors:**
@@ -229,10 +243,10 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
     *   The `@genkit-ai/openai` package required for Whisper transcription is currently unavailable via npm (`404 Not Found`). Voice input functionality will extract items from placeholder text.
     *   If the package becomes available, ensure `OPENAI_API_KEY` is set server-side and uncomment the related code in `genkit.config.ts`, `src/ai/ai-instance.ts`, `src/ai/flows/process-voice-estimate.ts`, and `src/app/api/voice-to-text/route.ts`.
 *   **Dependency Issues:** If encountering errors after adding features, ensure all dependencies were installed (`pnpm install`). Check for conflicting peer dependencies (like `genkit` versions or `reactfire`/`firebase`). Resolve any dependency conflicts reported by `pnpm install`. Use `patch-package` if necessary for temporary fixes.
-*   **API Key Errors (2050 Materials / 1Build):** Ensure `2050_MATERIALS_API_KEY` and `ONEBUILD_API_KEY` are correctly set server-side (NO `NEXT_PUBLIC_` prefix) in `.env.local` (local) or environment variables (production) and the server restarted. Check API key validity and usage limits on the respective service dashboards.
+*   **API Key Errors (2050 Materials / 1Build):** Ensure `2050_MATERIALS_API_KEY` and `NEXT_PUBLIC_1BUILD_API_KEY` are correctly set in `.env.local` (local) or environment variables (production) and the server restarted. Check API key validity and usage limits on the respective service dashboards.
 *   **Scheduled Function Errors:** Check Firebase Cloud Functions logs in the GCP console. Ensure the function has the necessary IAM permissions (e.g., Firestore access). Verify scheduler configuration (cron syntax, timezone). Test the underlying Cloud Function directly.
 *   **Build Errors:** Check the build logs in your CI/CD pipeline (GitHub Actions, Vercel) for specific errors related to TypeScript, missing dependencies, or environment variable issues during the build process. Ensure all required `NEXT_PUBLIC_` variables are available at build time if needed.
 *   **Offline Sync Errors:** Check browser console logs for errors related to `localStorage` (quota exceeded?) or the `syncFn` passed to `processSyncQueue`. Verify network status changes trigger the queue processing correctly. Check Firestore rules allow writes from the authenticated user context used by `syncFn`.
 *   **Client/Project Management Errors:** Verify Firestore rules allow read/write access for the logged-in user to `/users/{userId}/clients/{clientId}` and `/projects/{projectId}` (and subcollections). Check that `userId` is being correctly passed/used in queries and document paths. Ensure components like `ClientList`, `ProjectList` handle loading/error states correctly if Firestore reads fail.
+*   **File System Access API Errors:** This API is only supported in modern Chromium browsers. Ensure you are using a compatible browser. Check console logs for permission errors (user might have denied access). IndexedDB errors (used by `FileManager`) can also occur (quota exceeded, etc.).
 
-```
