@@ -14,7 +14,7 @@ const stripe = stripeSecretKey ? new Stripe(stripeSecretKey, {
     apiVersion: '2023-08-16', // Use your desired API version
 }) : null;
 
-// Function to log Stripe errors to Firestore
+// Function to log general Stripe errors to Firestore
 async function logStripeError(error: any, userId?: string | null, accountId?: string | null) {
     try {
         const adminApp = getFirebaseAdminApp();
@@ -33,6 +33,25 @@ async function logStripeError(error: any, userId?: string | null, accountId?: st
         console.log('Stripe error logged to Firestore.');
     } catch (logError) {
         console.error('Failed to log Stripe error to Firestore:', logError);
+    }
+}
+
+// Function to log Stripe activity
+async function logStripeActivity(userId: string | null, action: string, details: Record<string, any> = {}) {
+    if (!userId) return; // Don't log if user ID is unknown
+    try {
+        const adminApp = getFirebaseAdminApp();
+        const db = getFirestore(adminApp);
+        await db.collection('activityLogs').add({ // Use a dedicated collection for activity
+            userId: userId,
+            service: 'stripe',
+            action: action,
+            timestamp: new Date(),
+            details: details,
+        });
+        console.log(`Stripe activity logged: ${action} for user ${userId}`);
+    } catch (logError) {
+        console.error(`Failed to log Stripe activity (${action}) for user ${userId}:`, logError);
     }
 }
 
@@ -79,6 +98,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         let loginLink: Stripe.LoginLink;
         try {
             loginLink = await stripe.accounts.createLoginLink(accountId);
+            // Log activity
+            await logStripeActivity(userIdFromToken, 'create_stripe_login_link', { accountId: accountId });
         } catch(stripeError: any) {
             console.error(`Stripe API Error (Login Link Creation) for account ${accountId}:`, stripeError);
             await logStripeError(stripeError, userIdFromToken, accountId); // Log the error

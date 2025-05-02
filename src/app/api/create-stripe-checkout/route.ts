@@ -21,7 +21,7 @@ const stripePriceId = process.env.STRIPE_PRICE_ID;
 const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 
 // Function to log Stripe errors to Firestore
-async function logStripeError(error: any, userId?: string | null) {
+async function logStripeError(error: any, userId?: string | null, context?: string) {
     try {
         const adminApp = getFirebaseAdminApp();
         const db = getFirestore(adminApp);
@@ -32,12 +32,31 @@ async function logStripeError(error: any, userId?: string | null) {
             statusCode: error.statusCode, // Include status code if available
             userId: userId || null, // Log the user ID if available
             timestamp: new Date(),
-            context: 'create-stripe-checkout', // Context where error occurred
+            context: context || 'create-stripe-checkout', // Context where error occurred
             rawError: error.toString(), // Log the raw error string
         });
         console.log('Stripe error logged to Firestore.');
     } catch (logError) {
         console.error('Failed to log Stripe error to Firestore:', logError);
+    }
+}
+
+// Function to log Stripe activity
+async function logStripeActivity(userId: string | null, action: string, details: Record<string, any> = {}) {
+    if (!userId) return; // Don't log if user ID is unknown
+    try {
+        const adminApp = getFirebaseAdminApp();
+        const db = getFirestore(adminApp);
+        await db.collection('activityLogs').add({ // Use a dedicated collection for activity
+            userId: userId,
+            service: 'stripe',
+            action: action,
+            timestamp: new Date(),
+            details: details,
+        });
+        console.log(`Stripe activity logged: ${action} for user ${userId}`);
+    } catch (logError) {
+        console.error(`Failed to log Stripe activity (${action}) for user ${userId}:`, logError);
     }
 }
 
@@ -113,9 +132,11 @@ export async function POST(req: NextRequest) {
           //   trial_period_days: 7,
           // },
         });
+        // Log activity
+        await logStripeActivity(userUid, 'create_stripe_checkout_session', { sessionId: session.id, priceId: stripePriceId, email: userEmail });
     } catch (stripeError: any) {
         console.error("Stripe API Error (Checkout Session Creation):", stripeError);
-        await logStripeError(stripeError, userUid); // Log the error to Firestore
+        await logStripeError(stripeError, userUid, 'checkout-session-creation'); // Log the error to Firestore
         throw new Error(`Stripe session creation failed: ${stripeError.message}`); // Re-throw to be caught by outer catch
     }
 
@@ -131,7 +152,7 @@ export async function POST(req: NextRequest) {
     console.error("Stripe Checkout API Error (Outer Catch):", error);
     // If the error wasn't logged above (e.g., auth error), log it now
     if (!error.message?.includes('Stripe session creation failed')) { // Avoid double logging
-       await logStripeError(error, userUid);
+       await logStripeError(error, userUid, 'checkout-handler');
     }
     // Provide a more generic error message to the client
     let clientMessage = "An error occurred during the checkout process.";

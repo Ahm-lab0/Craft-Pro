@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users, FolderKanban } from 'lucide-react'; // Added Users and FolderKanban icons
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users, FolderKanban, FolderIcon } from 'lucide-react'; // Added FolderIcon
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
@@ -140,35 +140,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // --- REMOVED Unauthenticated User Redirect ---
-  // The logic to handle unauthenticated/unverified users is now below,
-  // rendering specific UI instead of redirecting during render.
-  // React.useEffect(() => {
-  //   if (!loading && !user) {
-  //     router.push('/login');
-  //   }
-  // }, [loading, user, router]);
-
-  // if (!loading && !user) {
-  //    // Render minimal content while redirecting
-  //    return (
-  //       <div className="flex items-center justify-center min-h-screen bg-secondary">
-  //           <Card className="w-full max-w-md text-center">
-  //                <CardHeader>
-  //                   <CardTitle className="flex justify-center items-center">
-  //                        <ShieldAlert className="mr-2 h-6 w-6 text-destructive" /> {t('accessDenied')}
-  //                    </CardTitle>
-  //                    <CardDescription>{t('redirectToLogin')}</CardDescription>
-  //                </CardHeader>
-  //                <CardContent>
-  //                     <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
-  //                </CardContent>
-  //           </Card>
-  //            <OfflineStatus /> {/* Show status */}
-  //       </div>
-  //    );
-  // }
-  // --- END REMOVED Unauthenticated User Redirect ---
 
   // --- Handle Unauthenticated User (Display Login Prompt) ---
   if (!user) {
@@ -196,7 +167,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
 
   // --- Handle Unverified Email ---
-  if (user && !emailVerified) {
+  if (!emailVerified) {
     return (
         <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
             <Card className="w-full max-w-lg shadow-lg">
@@ -304,7 +275,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     tooltip={'Projects'} // TODO: Add translation
                 >
                     <Link href="/projects">
-                    <FolderKanban /> {/* Use FolderKanban icon */}
+                    <FolderIcon className="h-4 w-4" /> {/* Changed to FolderIcon */}
                     <span>Projects</span> {/* TODO: Add translation */}
                     </Link>
                 </SidebarMenuButton>
@@ -336,7 +307,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarContent>
-        <SidebarFooter className="p-2 items-center">
+        <SidebarFooter className="p-2 items-center flex flex-col gap-1"> {/* Added flex-col and gap */}
            <div className="flex items-center gap-2 p-2 rounded-md hover:bg-sidebar-accent w-full group-data-[collapsible=icon]:justify-center">
              <Avatar className="h-8 w-8">
                <AvatarImage src={user?.photoURL ?? undefined} alt={user?.displayName ?? user?.email ?? 'User'} />
@@ -347,10 +318,16 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
              </div>
            </div>
            {/* Language Switcher inside the footer */}
-           <div className="group-data-[collapsible=icon]:hidden w-full">
+           <div className="group-data-[collapsible=icon]:hidden w-full px-2"> {/* Added padding */}
              <LanguageSwitcher />
            </div>
-           <Button variant="ghost" size="sm" className="w-full justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0" onClick={handleLogout} disabled={!auth}>
+           {/* Legal Links */}
+           <div className="text-xs text-muted-foreground group-data-[collapsible=icon]:hidden w-full text-center mt-2 space-x-2">
+              <Link href="/privacy-policy" className="hover:underline">Privacy Policy</Link>
+              <span>·</span>
+              <Link href="/terms-of-service" className="hover:underline">Terms of Service</Link>
+           </div>
+           <Button variant="ghost" size="sm" className="w-full justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0 mt-auto" onClick={handleLogout} disabled={!auth}> {/* Added mt-auto */}
             <LogOut className="mr-2 h-4 w-4 group-data-[collapsible=icon]:mr-0" />
             <span className="group-data-[collapsible=icon]:hidden">{t('logout')}</span>
           </Button>

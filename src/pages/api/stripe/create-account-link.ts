@@ -15,7 +15,7 @@ const stripe = stripeSecretKey ? new Stripe(stripeSecretKey, {
     apiVersion: '2023-08-16', // Use a specific API version
 }) : null;
 
-// Function to log Stripe errors to Firestore
+// Function to log general Stripe errors to Firestore
 async function logStripeError(error: any, userId?: string | null, context?: string) {
     try {
         const adminApp = getFirebaseAdminApp();
@@ -36,6 +36,26 @@ async function logStripeError(error: any, userId?: string | null, context?: stri
     }
 }
 
+// Function to log Stripe activity
+async function logStripeActivity(userId: string | null, action: string, details: Record<string, any> = {}) {
+    if (!userId) return; // Don't log if user ID is unknown
+    try {
+        const adminApp = getFirebaseAdminApp();
+        const db = getFirestore(adminApp);
+        await db.collection('activityLogs').add({ // Use a dedicated collection for activity
+            userId: userId,
+            service: 'stripe',
+            action: action,
+            timestamp: new Date(),
+            details: details,
+        });
+        console.log(`Stripe activity logged: ${action} for user ${userId}`);
+    } catch (logError) {
+        console.error(`Failed to log Stripe activity (${action}) for user ${userId}:`, logError);
+    }
+}
+
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   // Ensure Stripe is initialized
   if (!stripe) {
@@ -46,11 +66,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // --- START Key Validation (Example for GET request) ---
   if (req.method === 'GET') {
       try {
-          // Use the Stripe API to retrieve account details (e.g., your own platform account)
-          // This verifies the key has basic validity and connectivity.
-          const account = await stripe.accounts.retrieve(
-            'acct_1KtuPQEmlCVCWHiz' // Use the provided Stripe account ID
-          );
+          const account = await stripe.accounts.retrieve('acct_1KtuPQEmlCVCWHiz');
           console.log('Stripe API Key Validation Success: Retrieved account details.');
           return res.status(200).json({ message: 'Stripe key appears valid.' });
       } catch (error: any) {
@@ -123,6 +139,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             },
             metadata: { userId: userIdFromToken } // Link Firebase UID in Stripe metadata
           });
+          // Log activity
+          await logStripeActivity(userIdFromToken, 'create_stripe_account', { accountId: account.id, email: userEmail });
       } catch (stripeAccError: any) {
           console.error("Stripe API Error (Account Creation):", stripeAccError);
           await logStripeError(stripeAccError, userIdFromToken, 'account-creation');
@@ -139,6 +157,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             return_url: `${appUrl}/dashboard/settings?stripe_return=1`, // URL after successful onboarding
             type: "account_onboarding"
           });
+          // Log activity
+          await logStripeActivity(userIdFromToken, 'create_stripe_account_link', { accountId: account.id });
       } catch (stripeLinkError: any) {
           console.error("Stripe API Error (Account Link Creation):", stripeLinkError);
           await logStripeError(stripeLinkError, userIdFromToken, 'account-link-creation');
@@ -146,6 +166,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
            if (account) {
              try {
                  await stripe.accounts.update(account.id, { active: false });
+                 await logStripeActivity(userIdFromToken, 'deactivate_stripe_account_on_link_fail', { accountId: account.id });
                  console.log(`Deactivated partially created Stripe account ${account.id} due to link failure.`);
              } catch (deactivationError) {
                  console.error(`Failed to deactivate partially created Stripe account ${account?.id}:`, deactivationError);
