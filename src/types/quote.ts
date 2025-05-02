@@ -9,6 +9,7 @@ export interface Quote {
   status: 'draft' | 'sent' | 'accepted' | 'rejected';
   createdAt: Date;
   items?: EstimateItem[]; // Optional: Keep items if they are part of the main quote object
+  clientId?: string; // Optional: Link to the client document in the clients collection
 
   // Client Approval Fields
   clientApproval?: {

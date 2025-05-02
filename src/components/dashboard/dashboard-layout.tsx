@@ -1,3 +1,4 @@
+// src/components/dashboard/dashboard-layout.tsx
 
 "use client";
 
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle } from 'lucide-react'; // Added PlusCircle
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users } from 'lucide-react'; // Added Users icon
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
@@ -252,6 +253,19 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 <Link href="/estimates/new">
                   <PlusCircle />
                   <span>{t('newEstimate')}</span> {/* Use translation */}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+             {/* Add Clients link */}
+             <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                isActive={pathname === "/clients"}
+                tooltip={'Clients'} // TODO: Add translation
+              >
+                <Link href="/clients">
+                  <Users /> {/* Use Users icon */}
+                  <span>Clients</span> {/* TODO: Add translation */}
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
