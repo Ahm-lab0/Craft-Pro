@@ -1,111 +1,111 @@
 // app/estimates/new/page.tsx
 "use client"; // Required for client-side hooks
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/dashboard/dashboard-layout'; // Import layout
 import { Input } from '@/components/ui/input'; // Import Input
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'; // Import Card
 import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'; // Import Alert
-import { AlertCircle } from 'lucide-react'; // Import icon
+import { AlertCircle, Search, Loader2 } from 'lucide-react'; // Import icons
+import { MaterialSearch } from '@/components/material-search'; // Import the material search component
+import { Button } from '@/components/ui/button'; // Import Button
+import { useToast } from '@/hooks/use-toast'; // Import useToast
+import { runFlow } from '@genkit-ai/next/client'; // Import client-side runFlow
+// Note: Direct import of flows with 'use server' might not work client-side.
+// If materialSyncFlow is server-only, it needs an API route wrapper.
+// Assuming a client-callable version or placeholder for now.
+// import { materialSyncFlow } from '@/lib/genkit/flows/material-sync'; // This import might fail if flow is server-only
 
-// Define a basic type for the material data
-interface Material {
-  id: string | number; // Assuming an ID field exists
-  name: string;
-  // Add other fields if they exist in the API response
-}
 
 export default function NewEstimate() {
-  const [materials, setMaterials] = useState<Material[]>([]); // Use Material type
-  const [searchTerm, setSearchTerm] = useState('concrete');
-  const [loading, setLoading] = useState(true); // Add loading state
-  const [error, setError] = useState<string | null>(null); // Add error state
+  const [location, setLocation] = useState('US'); // Default location
+  const [syncLoading, setSyncLoading] = useState(false);
+  const { toast } = useToast();
 
-  // Fetch when component mounts or searchTerm changes
-  useEffect(() => {
-    const fetchMaterials = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-         console.log(`Fetching materials for search term: ${searchTerm}`);
-        const response = await fetch(`/api/materials?search=${encodeURIComponent(searchTerm)}`); // Encode search term
-        if (!response.ok) {
-           const errorData = await response.json().catch(() => ({ error: `API request failed with status ${response.status}` }));
-          throw new Error(errorData?.error || `API request failed with status ${response.status}`);
+   // --- Placeholder Function for Triggering Sync ---
+   // In a real app, calling a server-only Genkit flow directly from the client isn't possible.
+   // You'd typically create an API route (e.g., /api/sync-materials) that calls the flow server-side.
+   const handleRefreshPrices = async () => {
+        setSyncLoading(true);
+        toast({ title: "Sync Started", description: `Requesting price refresh for location: ${location}...` });
+        try {
+             // --- METHOD 1: Call API Route (Recommended) ---
+             const response = await fetch('/api/sync-materials', { // Example API route
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ location }),
+             });
+             const result = await response.json();
+             if (!response.ok) {
+                 throw new Error(result.error || 'Sync request failed');
+             }
+             toast({ title: "Sync Successful", description: `Refreshed ${result.syncedItems || 0} items for ${location}.` });
+
+            // --- METHOD 2: Direct Client Flow Call (Requires flow to be client-callable - less common/secure for this use case) ---
+            /*
+            // Ensure materialSyncFlow is correctly imported and is client-callable
+             const result = await runFlow(materialSyncFlow, { location }); // Pass location input
+             toast({ title: "Sync Successful", description: `Refreshed ${result.syncedItems || 0} items for ${location}.` });
+            */
+
+        } catch (error: any) {
+             console.error("Error triggering material sync:", error);
+             toast({
+                title: "Sync Failed",
+                description: error.message || "Could not refresh local prices.",
+                variant: "destructive",
+             });
+        } finally {
+            setSyncLoading(false);
         }
-        const data = await response.json();
-        // Assuming the API returns data in the format { data: [...] }
-        setMaterials(Array.isArray(data?.data) ? data.data : []);
-        console.log(`Fetched ${data?.data?.length ?? 0} materials.`);
-      } catch (err: any) {
-        console.error("Error fetching materials:", err);
-        setError(err.message || "Failed to fetch materials.");
-        setMaterials([]); // Clear materials on error
-      } finally {
-        setLoading(false);
-      }
-    };
+   };
+   // --- End Placeholder ---
 
-    // Debounce the fetch call to avoid excessive API requests while typing
-    const handler = setTimeout(() => {
-        if (searchTerm.trim()) { // Only fetch if search term is not empty
-            fetchMaterials();
-        } else {
-            setMaterials([]); // Clear results if search term is empty
-            setLoading(false);
-        }
-    }, 500); // Wait 500ms after the user stops typing
-
-    // Cleanup function to clear the timeout if the component unmounts or searchTerm changes again quickly
-    return () => clearTimeout(handler);
-
-  }, [searchTerm]); // Re-run effect when searchTerm changes
 
   return (
      <DashboardLayout>
-      <div className="container mx-auto py-8">
-        <h1 className="text-3xl font-bold mb-6 text-primary">Material Search</h1>
+      <div className="container mx-auto py-8 space-y-6">
+        <h1 className="text-3xl font-bold text-primary">Create New Estimate</h1>
+
+        {/* Material Search Section */}
         <Card className="w-full max-w-2xl mx-auto">
           <CardHeader>
-             <CardTitle>Search 2050 Materials</CardTitle>
-             <CardDescription>Find materials using the 2050 Materials API.</CardDescription>
+             <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-primary"/> Material Pricing Lookup</CardTitle>
+             <CardDescription>Search for cached material prices by location.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Input
-              placeholder="Search for materials (e.g., concrete, insulation)"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-background"
-            />
-
-            {error && (
-                <Alert variant="destructive">
-                    <AlertCircle className="h-4 w-4"/>
-                    <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                </Alert>
-            )}
-
-            {loading ? (
-              <div className="space-y-2 pt-2">
-                {[...Array(3)].map((_, i) => (
-                  <Skeleton key={i} className="h-8 w-full rounded-md" />
-                ))}
-              </div>
-            ) : materials.length > 0 ? (
-              <div className="space-y-2 pt-2 max-h-60 overflow-y-auto">
-                {materials.map((material) => (
-                  <div key={material.id} className="p-2 border rounded-md hover:bg-secondary transition-colors text-sm">
-                     {material.name}
-                     {/* Display other material details if needed */}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              !error && <p className="text-muted-foreground text-sm text-center pt-4">No materials found for "{searchTerm}".</p>
-            )}
+            <div className="flex items-end gap-2">
+               <div className="flex-grow">
+                 <label htmlFor="location-input" className="block text-sm font-medium text-muted-foreground mb-1">Location</label>
+                 <Input
+                   id="location-input"
+                   placeholder="Enter location (e.g., US, CA-ON)"
+                   value={location}
+                   onChange={(e) => setLocation(e.target.value)}
+                   className="bg-background w-full sm:w-40" // Adjust width
+                 />
+               </div>
+               {/* Button to trigger sync */}
+               <Button onClick={handleRefreshPrices} disabled={syncLoading || !location.trim()}>
+                    {syncLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {syncLoading ? "Refreshing..." : "Refresh Local Prices"}
+                </Button>
+            </div>
+            {/* Pass the dynamic location to MaterialSearch */}
+            <MaterialSearch location={location} />
           </CardContent>
         </Card>
+
+        {/* Add other estimate creation form components here */}
+        {/* Example:
+        <Card>
+            <CardHeader><CardTitle>Estimate Details</CardTitle></CardHeader>
+            <CardContent>
+                // Your form fields for client name, description, etc.
+            </CardContent>
+        </Card>
+        */}
+
       </div>
     </DashboardLayout>
   );
