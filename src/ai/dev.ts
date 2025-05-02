@@ -7,12 +7,12 @@ import '@/ai/flows/autoFollowUpReminderFlow.ts'; // Import the reminder flow
 import '@/ai/flows/generateMonthlyReportFlow.ts'; // Import the report flow
 
 // Import schedulers so they are registered with the dev server/deployment
-import '@/ai/schedulers/reminderScheduler.ts';
-import '@/ai/schedulers/monthlyReportScheduler.ts';
+// import '@/ai/schedulers/reminderScheduler.ts'; // Removed - no longer defines scheduler
+// import '@/ai/schedulers/monthlyReportScheduler.ts'; // Removed - no longer defines scheduler
 
 
 // Other flows used by server actions don't need explicit registration here
 // if they are directly exported and imported by the action files.
 
-console.log("Genkit Dev Server: Loaded flows (client acceptance, voice, text, image, reminder, report) and schedulers (reminder, monthly report).");
+console.log("Genkit Dev Server: Loaded flows (client acceptance, voice, text, image, reminder, report). Scheduling must be handled externally.");
 
