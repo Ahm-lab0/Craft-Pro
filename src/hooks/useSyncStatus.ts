@@ -1,3 +1,4 @@
+
 // src/hooks/useSyncStatus.ts
 'use client';
 

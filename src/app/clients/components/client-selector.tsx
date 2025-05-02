@@ -1,5 +1,8 @@
+
 // app/estimates/components/client-selector.tsx
 "use client";
+// Remove reactfire import
+// import { useFirestoreCollectionData } from "reactfire";
 import { query, collection, orderBy, onSnapshot, DocumentData, QueryDocumentSnapshot } from "firebase/firestore"; // Import onSnapshot
 import { db, auth } from "@/lib/firebase/config"; // Import client SDK instances
 import { Combobox } from "@/components/ui/combobox"; // Assuming Combobox component exists

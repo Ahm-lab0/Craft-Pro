@@ -1,3 +1,4 @@
+
 // app/clients/components/client-list.tsx
 "use client";
 import { useState, useEffect, useCallback } from 'react';

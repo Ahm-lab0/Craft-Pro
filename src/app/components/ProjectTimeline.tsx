@@ -1,3 +1,4 @@
+
 // app/components/ProjectTimeline.tsx
 "use client";
 import React, { useState, useEffect } from 'react'; // Import React, useState, useEffect

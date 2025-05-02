@@ -3,16 +3,16 @@
 import React, { useEffect, useState } from 'react'; // Import React
 import { FileManager } from '@/services/file-manager';
 import { PDFViewer } from './PDFViewer'; // Import the new PDFViewer component
+import { DXFViewer } from './DXFViewer'; // Import the DXFViewer component
 import { Button } from './ui/button';
 import { Skeleton } from './ui/skeleton'; // For loading state
 import { Alert, AlertDescription, AlertTitle } from './ui/alert'; // For error state
-import { AlertCircle } from 'lucide-react'; // For error state
+import { AlertCircle, FileDown } from 'lucide-react'; // For error state and download icon
 
 // Helper function to convert base64 data URI to ArrayBuffer
 function dataUriToArrayBuffer(dataUri: string): ArrayBuffer | null {
   try {
     const byteString = atob(dataUri.split(',')[1]);
-    const mimeString = dataUri.split(',')[0].split(':')[1].split(';')[0]; // Not used here, but useful context
     const ab = new ArrayBuffer(byteString.length);
     const ia = new Uint8Array(ab);
     for (let i = 0; i < byteString.length; i++) {
@@ -27,7 +27,8 @@ function dataUriToArrayBuffer(dataUri: string): ArrayBuffer | null {
 
 
 export function FileViewer({ projectId }: { projectId: string }) {
-  const [fileContent, setFileContent] = useState<ArrayBuffer | null>(null);
+  const [file, setFile] = useState<File | null>(null); // Store the File object
+  const [fileContent, setFileContent] = useState<ArrayBuffer | null>(null); // Store ArrayBuffer for fallback
   const [fileType, setFileType] = useState<string | null>(null); // Store file type
   const [fileName, setFileName] = useState<string | null>(null); // Store file name
   const [loading, setLoading] = useState(true);
@@ -38,6 +39,7 @@ export function FileViewer({ projectId }: { projectId: string }) {
     const loadFile = async () => {
       setError(null);
       setLoading(true);
+      setFile(null);
       setFileContent(null);
       setFileType(null);
       setFileName(null);
@@ -45,7 +47,6 @@ export function FileViewer({ projectId }: { projectId: string }) {
       try {
         // --- Try File System Access API first ---
         if (typeof window !== 'undefined' && 'showOpenFilePicker' in window) {
-          // Use type assertion carefully, check for null explicitly
           const handle = await FileManager.getFileReference(projectId) as FileSystemFileHandle | null;
           if (handle && isMounted) {
             if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
@@ -53,12 +54,14 @@ export function FileViewer({ projectId }: { projectId: string }) {
                 throw new Error('Read permission for the file was denied.');
               }
             }
-            const file = await handle.getFile();
+            const loadedFile = await handle.getFile();
             if (isMounted) {
-                setFileType(file.type);
-                setFileName(file.name);
-                setFileContent(await file.arrayBuffer());
-                console.log(`File loaded via File System Access API: ${file.name}`);
+                setFile(loadedFile); // Store the File object
+                setFileType(loadedFile.type);
+                setFileName(loadedFile.name);
+                // Load ArrayBuffer as well, needed for PDFViewer or download fallback
+                setFileContent(await loadedFile.arrayBuffer());
+                console.log(`File loaded via File System Access API: ${loadedFile.name}`);
                 setLoading(false);
                 return; // Exit if loaded successfully via API
             }
@@ -81,6 +84,8 @@ export function FileViewer({ projectId }: { projectId: string }) {
                     setFileType(storedDataType);
                     setFileName(storedDataName);
                     setFileContent(buffer);
+                    // Note: We don't have a File object in this case, only the buffer
+                    setFile(null);
                     console.log(`File loaded via localStorage fallback: ${storedDataName}`);
                 } else {
                      throw new Error("Failed to convert stored data URI to buffer.");
@@ -141,22 +146,36 @@ export function FileViewer({ projectId }: { projectId: string }) {
       );
   }
 
+  const handleDownload = () => {
+     if (!fileContent) return;
+      const blob = new Blob([fileContent], { type: fileType || 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || `download_${projectId}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="border rounded-lg p-4 shadow-sm space-y-3">
       <h4 className="text-md font-semibold">Attached File: {fileName || 'Unknown File'}</h4>
-      {fileType === 'application/pdf' ? (
+      {fileType === 'application/pdf' && fileContent ? (
         // Use the dedicated PDFViewer component
         <PDFViewer file={fileContent} />
+      ) : fileType === 'application/dxf' || fileType === 'image/vnd.dxf' || fileName?.toLowerCase().endsWith('.dxf') ? (
+          // Render DXF viewer - it might need the File object or content string
+          // Passing the File object if available, otherwise null/undefined
+          <DXFViewer file={file} fileContent={fileContent} />
       ) : (
+         // Fallback for other types or if preview fails
         <div className="text-center p-4 bg-secondary rounded-md">
             <p className="text-sm text-muted-foreground mb-2">Preview not available for file type ({fileType}).</p>
-            <Button asChild variant="outline">
-                <a
-                    href={URL.createObjectURL(new Blob([fileContent], { type: fileType }))}
-                    download={fileName || `download_${projectId}`} // Use original filename if available
-                >
-                    Download File
-                </a>
+            <Button onClick={handleDownload} variant="outline" size="sm">
+                <FileDown className="mr-2 h-4 w-4"/>
+                Download File
             </Button>
         </div>
       )}

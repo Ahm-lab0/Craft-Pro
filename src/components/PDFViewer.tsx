@@ -10,7 +10,7 @@ import 'react-pdf/dist/esm/Page/TextLayer.css'; // Import default styling for te
 pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 
 interface PDFViewerProps {
-  file: ArrayBuffer | Blob | string; // Accept ArrayBuffer, Blob, or URL string
+  file: ArrayBuffer; // Expect ArrayBuffer
 }
 
 export function PDFViewer({ file }: PDFViewerProps) {
@@ -62,7 +62,7 @@ export function PDFViewer({ file }: PDFViewerProps) {
       {error && <div className="p-4 text-center text-destructive">Error: {error}</div>}
       {!loading && !error && (
         <Document
-          file={file}
+          file={{ data: file }} // Pass ArrayBuffer inside an object
           onLoadSuccess={onDocumentLoadSuccess}
           onLoadError={onDocumentLoadError}
           // Optional: Add loading/error states within the Document component if preferred

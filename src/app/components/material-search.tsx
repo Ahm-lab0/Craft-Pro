@@ -1,3 +1,4 @@
+
 // src/components/material-search.tsx
 "use client";
 import { useState, useEffect } from 'react';
@@ -16,7 +17,9 @@ interface MaterialData {
   id: string;
   name: string;
   materialRateUsdCents?: number;
-  lastUpdated?: Timestamp | Date; // Allow Date or Timestamp
+  lastUpdated?: {
+    toDate: () => Date; // Firestore Timestamp has a toDate method
+  };
   // Add other fields if necessary
 }
 
@@ -63,18 +66,10 @@ export function MaterialSearch({ location }: { location: string }) {
 
     // Subscribe to query updates
     const unsubscribe = onSnapshot(materialsQuery, (querySnapshot) => {
-        const fetchedMaterials: MaterialData[] = querySnapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => {
-             const data = doc.data();
-             // Helper to convert Timestamp to Date
-             const convertTimestamp = (ts: any): Date | undefined => ts?.toDate ? ts.toDate() : undefined;
-             return {
-                 id: doc.id,
-                 name: data.name || 'Unnamed Material', // Provide default
-                 materialRateUsdCents: data.materialRateUsdCents,
-                 lastUpdated: convertTimestamp(data.lastUpdated), // Convert timestamp
-                 // ...(data as Omit<MaterialData, 'id' | 'lastUpdated'>), // Cast rest of data
-             };
-        });
+        const fetchedMaterials: MaterialData[] = querySnapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => ({
+            id: doc.id,
+            ...(doc.data() as Omit<MaterialData, 'id'>), // Cast rest of data
+        }));
         setMaterials(fetchedMaterials);
         setError(null); // Clear error on successful update
         setLoading(false);
@@ -133,9 +128,9 @@ export function MaterialSearch({ location }: { location: string }) {
                  ) : (
                     <p className="text-sm text-muted-foreground italic">Cost not available</p>
                  )}
-                 {material.lastUpdated instanceof Date && ( // Check if it's a Date object
+                 {material.lastUpdated?.toDate && (
                     <p className="text-xs text-muted-foreground mt-1">
-                        Updated: {material.lastUpdated.toLocaleDateString()}
+                        Updated: {material.lastUpdated.toDate().toLocaleDateString()}
                     </p>
                  )}
               </div>
