@@ -21,9 +21,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(500).json({ error: "Stripe configuration error." });
   }
 
-  // Ensure it's a POST request
+  // --- START Key Validation (Example for GET request) ---
+  if (req.method === 'GET') {
+      try {
+          // Use the Stripe API to retrieve account details (e.g., your own platform account)
+          // This verifies the key has basic validity and connectivity.
+          const account = await stripe.accounts.retrieve(
+            'acct_1KtuPQEmlCVCWHiz' // Use the provided Stripe account ID
+          );
+          console.log('Stripe API Key Validation Success: Retrieved account details.');
+          return res.status(200).json({ message: 'Stripe key appears valid.' });
+      } catch (error: any) {
+          console.error('Stripe API Key Validation Error:', error.message);
+          return res.status(500).json({ error: 'Stripe key is invalid or Stripe API is unavailable.', details: error.message });
+      }
+  }
+  // --- END Key Validation ---
+
+
+  // Ensure it's a POST request for onboarding link creation
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', ['POST', 'GET']); // Allow GET for validation
     return res.status(405).end('Method Not Allowed');
   }
 
