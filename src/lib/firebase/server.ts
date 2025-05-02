@@ -1,3 +1,4 @@
+
 // lib/firebase/server.ts
 // For server-side Firebase Admin SDK operations (e.g., setting custom claims, verifying tokens in API routes)
 
@@ -50,13 +51,19 @@ export function getFirebaseAdminApp(): admin.app.App {
       throw new Error("Firebase Admin credentials not found. Server-side operations will fail.");
     }
 
+    // Ensure storageBucket is provided if Storage operations are needed
+    const storageBucketEnv = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+    if (!storageBucketEnv) {
+        console.warn("WARNING: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET environment variable is not set. Firebase Admin Storage operations (like signature uploads) may fail.");
+    }
+
     // Initialize the Firebase Admin app
     const adminApp = admin.initializeApp({
       credential,
       // Optional: Specify databaseURL if needed for Realtime Database interactions
       // databaseURL: `https://${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebaseio.com`,
-      // Optional: Specify storageBucket if needed for Admin Storage interactions
-       storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ? `${process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}` : undefined,
+      // **Required for Storage operations**
+      storageBucket: storageBucketEnv ? `${storageBucketEnv}` : undefined,
        projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID, // Good practice to include projectId
     });
 
