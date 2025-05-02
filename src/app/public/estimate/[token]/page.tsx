@@ -1,4 +1,3 @@
-
 // app/public/estimate/[token]/page.tsx
 import { getFirebaseAdminApp } from "@/lib/firebase/server"; // Use admin SDK for server-side fetches
 import { getFirestore } from 'firebase-admin/firestore'; // Use admin Firestore
@@ -41,17 +40,23 @@ async function getEstimateByToken(token: string): Promise<(Quote & { userId: str
     console.log(`[Server Fetch] Determined userId: ${userId}`);
 
     // Convert Firestore Timestamps if necessary
-    let approvedAtDate: Date | null = null;
-    if (data.clientApproval?.approvedAt && data.clientApproval.approvedAt instanceof AdminTimestamp) {
-        approvedAtDate = data.clientApproval.approvedAt.toDate();
-        console.log("[Server Fetch] Converted approvedAt timestamp to Date:", approvedAtDate);
-    } else if (data.clientApproval?.approvedAt instanceof Date) {
-        approvedAtDate = data.clientApproval.approvedAt; // Already a Date (less likely from Admin SDK)
-    }
+    const convertTimestamp = (timestamp: any): Date | null => {
+         if (!timestamp) return null;
+         if (timestamp instanceof Date) return timestamp; // Already a Date
+         if (timestamp instanceof AdminTimestamp) {
+           return timestamp.toDate(); // Convert Admin Timestamp
+         }
+         // Add check for client-side Timestamp if needed, though less likely here
+         if (typeof timestamp === 'object' && timestamp !== null && typeof timestamp.toDate === 'function') {
+            return timestamp.toDate(); // Convert client-side Timestamp
+         }
+         console.warn("Unrecognized timestamp format:", timestamp);
+         return null; // Invalid timestamp format
+      };
 
-    const createdAtDate: Date = (data.createdAt && data.createdAt instanceof AdminTimestamp)
-        ? data.createdAt.toDate()
-        : new Date(); // Fallback
+    const approvedAtDate: Date | null = convertTimestamp(data.clientApproval?.approvedAt);
+    const createdAtDate: Date = convertTimestamp(data.createdAt) || new Date();
+    const lastRemindedAtDate: Date | null = convertTimestamp(data.lastRemindedAt);
 
      // Type assertion for items
      const items: EstimateItem[] = Array.isArray(data.items) ? data.items.map((item: any) => ({
@@ -73,17 +78,24 @@ async function getEstimateByToken(token: string): Promise<(Quote & { userId: str
         status: data.status || 'draft',
         createdAt: createdAtDate,
         items: items,
-        // Client Approval structure might differ slightly depending on how it's saved
         clientApproval: data.clientApproval ? {
             status: data.clientApproval.status || 'pending',
-            approvedAt: approvedAtDate, // Use the potentially converted Date object
+            approvedAt: approvedAtDate,
             clientName: data.clientApproval.clientName || '',
             clientComment: data.clientApproval.clientComment || null,
             clientSignatureUrl: data.clientApproval.clientSignatureUrl || null,
-        } : { // Default structure if clientApproval doesn't exist
+        } : {
             status: 'pending', approvedAt: null, clientName: '', clientComment: null, clientSignatureUrl: null
         },
         publicToken: data.publicToken || token,
+        // Handle new follow-up fields with defaults
+        lastRemindedAt: lastRemindedAtDate,
+        followUps: data.followUps && typeof data.followUps === 'object' ? {
+             enabled: typeof data.followUps.enabled === 'boolean' ? data.followUps.enabled : true,
+             intervalDays: typeof data.followUps.intervalDays === 'number' ? data.followUps.intervalDays : 3,
+         } : {
+             enabled: true, intervalDays: 3
+         },
     };
 
     return estimateData;
@@ -183,4 +195,3 @@ export default async function PublicEstimatePage({ params }: { params: { token: 
     </div>
   );
 }
-

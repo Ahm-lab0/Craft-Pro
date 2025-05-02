@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -56,15 +55,20 @@ export default function EstimatesPage() {
       const q = query(quotesCol, orderBy('createdAt', 'desc'));
       const quoteSnapshot = await getDocs(q);
 
+       const convertTimestamp = (timestamp: any): Date | null => {
+         if (!timestamp) return null;
+         if (timestamp instanceof Date) return timestamp; // Already a Date
+         if (timestamp.toDate && typeof timestamp.toDate === 'function') {
+           return timestamp.toDate(); // Convert Firestore Timestamp
+         }
+         return null; // Invalid timestamp format
+      };
+
       const quotesList = quoteSnapshot.docs.map(doc => {
           const data = doc.data();
-          // Convert Firestore Timestamps in clientApproval to Date objects if they exist
-          let approvedAtDate: Date | null = null;
-          if (data.clientApproval?.approvedAt?.toDate) {
-              approvedAtDate = data.clientApproval.approvedAt.toDate();
-          } else if (data.clientApproval?.approvedAt instanceof Date) {
-              approvedAtDate = data.clientApproval.approvedAt; // Already a Date
-          }
+          const approvedAtDate: Date | null = convertTimestamp(data.clientApproval?.approvedAt);
+          const createdAtDate: Date = convertTimestamp(data.createdAt) || new Date();
+          const lastRemindedAtDate: Date | null = convertTimestamp(data.lastRemindedAt);
 
           // Map to the Quote type, including new fields with defaults
           return {
@@ -73,23 +77,27 @@ export default function EstimatesPage() {
             description: data.description || '',
             total: data.total || 0,
             status: data.status || 'draft',
-            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
-            items: data.items || [], // Include items if they exist
+            createdAt: createdAtDate,
+            items: data.items || [],
             clientApproval: data.clientApproval ? {
                 status: data.clientApproval.status || 'pending',
-                approvedAt: approvedAtDate, // Use converted Date
+                approvedAt: approvedAtDate,
                 clientName: data.clientApproval.clientName || '',
                 clientComment: data.clientApproval.clientComment || null,
                 clientSignatureUrl: data.clientApproval.clientSignatureUrl || null,
-            } : { // Default structure if clientApproval doesn't exist
-                status: 'pending',
-                approvedAt: null,
-                clientName: '',
-                clientComment: null,
-                clientSignatureUrl: null,
+            } : {
+                status: 'pending', approvedAt: null, clientName: '', clientComment: null, clientSignatureUrl: null
             },
             publicToken: data.publicToken || undefined,
-          } as Quote; // Ensure casting to Quote type
+            // Handle new follow-up fields with defaults
+            lastRemindedAt: lastRemindedAtDate,
+            followUps: data.followUps && typeof data.followUps === 'object' ? {
+                 enabled: typeof data.followUps.enabled === 'boolean' ? data.followUps.enabled : true,
+                 intervalDays: typeof data.followUps.intervalDays === 'number' ? data.followUps.intervalDays : 3,
+             } : {
+                 enabled: true, intervalDays: 3
+             },
+          } as Quote;
       });
       setQuotes(quotesList);
       console.log(`Fetched ${quotesList.length} quotes.`);

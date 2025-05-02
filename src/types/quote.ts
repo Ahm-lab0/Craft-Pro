@@ -1,5 +1,5 @@
-
 import type { Timestamp } from 'firebase/firestore'; // Import Timestamp type
+import type { EstimateItem } from '@/types/estimate-types'; // Import EstimateItem type
 
 export interface Quote {
   id: string;
@@ -10,7 +10,7 @@ export interface Quote {
   createdAt: Date;
   items?: EstimateItem[]; // Optional: Keep items if they are part of the main quote object
 
-  // New Fields
+  // Client Approval Fields
   clientApproval?: {
     status: 'pending' | 'approved' | 'rejected';
     approvedAt: Timestamp | Date | null; // Allow Date for client-side convenience, Firestore Timestamp for storage
@@ -19,16 +19,11 @@ export interface Quote {
     clientSignatureUrl: string | null; // URL to the stored signature image
   };
   publicToken?: string; // Unique token for potential public sharing/acceptance link
-}
 
-// Assuming EstimateItem is defined elsewhere, e.g., in estimate-types.ts
-// Re-exporting here for context or import it if needed.
-export interface EstimateItem {
-  id: string;
-  type: 'MATERIAL' | 'LABOR' | 'COST' | 'UNKNOWN';
-  description: string;
-  quantity: number | null;
-  unitCost: number | null;
-  total: number | null;
+  // New Fields for Follow-Ups
+  lastRemindedAt?: Timestamp | Date | null; // When the last reminder was sent
+  followUps?: {
+    enabled: boolean; // Whether follow-ups are enabled for this specific estimate
+    intervalDays: number; // How often (in days) to send follow-ups (if enabled)
+  };
 }
-

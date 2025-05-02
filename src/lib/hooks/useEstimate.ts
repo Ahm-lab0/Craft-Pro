@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase/config'; // Import db and auth
 import type { Quote } from '@/types/quote'; // Import Quote type
+import { Timestamp } from 'firebase/firestore'; // Import client-side Timestamp
 
 interface UseEstimateState {
   estimate: Quote | null;
@@ -57,12 +58,21 @@ export function useEstimate(estimateId: string): UseEstimateState {
         if (docSnap.exists()) {
           const data = docSnap.data();
           // Convert Firestore Timestamps to Dates
-           let approvedAtDate: Date | null = null;
-           if (data.clientApproval?.approvedAt?.toDate) {
-               approvedAtDate = data.clientApproval.approvedAt.toDate();
-           } else if (data.clientApproval?.approvedAt instanceof Date) {
-               approvedAtDate = data.clientApproval.approvedAt;
-           }
+          const convertTimestamp = (timestamp: any): Date | null => {
+             if (!timestamp) return null;
+             if (timestamp instanceof Date) return timestamp; // Already a Date
+             if (timestamp instanceof Timestamp) { // Check for client-side Timestamp
+               return timestamp.toDate();
+             }
+             if (timestamp.toDate && typeof timestamp.toDate === 'function') { // Check for generic Timestamp structure
+               return timestamp.toDate();
+             }
+             return null; // Invalid timestamp format
+          };
+
+           const approvedAtDate: Date | null = convertTimestamp(data.clientApproval?.approvedAt);
+           const createdAtDate: Date = convertTimestamp(data.createdAt) || new Date();
+           const lastRemindedAtDate: Date | null = convertTimestamp(data.lastRemindedAt);
 
           const fetchedEstimate: Quote = {
             id: docSnap.id,
@@ -70,7 +80,7 @@ export function useEstimate(estimateId: string): UseEstimateState {
             description: data.description || '',
             total: typeof data.total === 'number' ? data.total : 0,
             status: data.status || 'draft',
-            createdAt: data.createdAt?.toDate() || new Date(),
+            createdAt: createdAtDate,
             items: data.items || [],
              clientApproval: data.clientApproval ? {
                  status: data.clientApproval.status || 'pending',
@@ -82,6 +92,14 @@ export function useEstimate(estimateId: string): UseEstimateState {
                  status: 'pending', approvedAt: null, clientName: '', clientComment: null, clientSignatureUrl: null
              },
              publicToken: data.publicToken || undefined,
+             // Handle new follow-up fields with defaults
+            lastRemindedAt: lastRemindedAtDate,
+            followUps: data.followUps && typeof data.followUps === 'object' ? {
+                 enabled: typeof data.followUps.enabled === 'boolean' ? data.followUps.enabled : true,
+                 intervalDays: typeof data.followUps.intervalDays === 'number' ? data.followUps.intervalDays : 3,
+             } : {
+                 enabled: true, intervalDays: 3
+             },
           };
           setEstimate(fetchedEstimate);
           setError(null); // Clear previous errors on successful fetch

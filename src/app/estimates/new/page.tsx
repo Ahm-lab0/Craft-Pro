@@ -1,4 +1,3 @@
-
 // src/app/estimates/new/page.tsx
 'use client';
 
@@ -89,6 +88,12 @@ export default function NewEstimatePage() {
                 clientSignatureUrl: null,
             },
             publicToken: publicToken, // Add the generated token
+            // Initialize follow-up fields with defaults
+            lastRemindedAt: null,
+            followUps: {
+                enabled: true, // Default to enabled
+                intervalDays: 3, // Default interval
+            },
             // userId: user.uid, // Store userId if needed for rules/queries directly on the doc
         };
 
@@ -213,4 +218,3 @@ export default function NewEstimatePage() {
     </DashboardLayout>
   );
 }
-

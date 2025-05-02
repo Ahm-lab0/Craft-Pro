@@ -1,7 +1,7 @@
-
 import type { Quote } from '@/types/quote';
 import { db, auth } from '@/lib/firebase/config'; // Import db and auth
 import { doc, getDoc } from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore'; // Import client-side Timestamp for type checking
 
 /**
  * Asynchronously retrieves a specific quote from Firestore by its ID
@@ -31,40 +31,50 @@ export async function getQuote(quoteId: string): Promise<Quote | null> {
 
     if (quoteSnap.exists()) {
       const data = quoteSnap.data();
-      console.log(`Quote ${quoteId} found for user ${user.uid}.`); // Removed data log for brevity
+      console.log(`Quote ${quoteId} found for user ${user.uid}.`);
 
-      // Convert Firestore Timestamps in clientApproval to Date objects if they exist
-      let approvedAtDate: Date | null = null;
-      if (data.clientApproval?.approvedAt?.toDate) {
-          approvedAtDate = data.clientApproval.approvedAt.toDate();
-      } else if (data.clientApproval?.approvedAt instanceof Date) {
-          approvedAtDate = data.clientApproval.approvedAt; // Already a Date
-      }
+      // Convert Firestore Timestamps to Dates where necessary
+      const convertTimestamp = (timestamp: any): Date | null => {
+         if (!timestamp) return null;
+         if (timestamp instanceof Date) return timestamp; // Already a Date
+         if (timestamp.toDate && typeof timestamp.toDate === 'function') {
+           return timestamp.toDate(); // Convert Firestore Timestamp
+         }
+         return null; // Invalid timestamp format
+      };
+
+      const approvedAtDate: Date | null = convertTimestamp(data.clientApproval?.approvedAt);
+      const createdAtDate: Date = convertTimestamp(data.createdAt) || new Date(); // Fallback for createdAt
+      const lastRemindedAtDate: Date | null = convertTimestamp(data.lastRemindedAt);
 
 
       const quoteData: Quote = {
         id: quoteSnap.id,
         clientName: data.clientName || 'N/A',
         description: data.description || '',
-        total: typeof data.total === 'number' ? data.total : 0, // Ensure total is number
-        status: data.status && ['draft', 'sent', 'accepted', 'rejected'].includes(data.status) ? data.status : 'draft', // Validate status
-        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(), // Handle Timestamp conversion
-        items: data.items || [], // Include items if they exist
-        // Include new fields, providing defaults if they might be missing from older documents
+        total: typeof data.total === 'number' ? data.total : 0,
+        status: data.status && ['draft', 'sent', 'accepted', 'rejected'].includes(data.status) ? data.status : 'draft',
+        createdAt: createdAtDate,
+        items: data.items || [],
         clientApproval: data.clientApproval ? {
             status: data.clientApproval.status && ['pending', 'approved', 'rejected'].includes(data.clientApproval.status) ? data.clientApproval.status : 'pending',
-            approvedAt: approvedAtDate, // Use the converted Date object
+            approvedAt: approvedAtDate,
             clientName: data.clientApproval.clientName || '',
             clientComment: data.clientApproval.clientComment || null,
             clientSignatureUrl: data.clientApproval.clientSignatureUrl || null,
-        } : { // Default structure if clientApproval doesn't exist
-            status: 'pending',
-            approvedAt: null,
-            clientName: '',
-            clientComment: null,
-            clientSignatureUrl: null,
+        } : {
+            status: 'pending', approvedAt: null, clientName: '', clientComment: null, clientSignatureUrl: null
         },
-        publicToken: data.publicToken || undefined, // Use undefined if missing
+        publicToken: data.publicToken || undefined,
+        // Handle new follow-up fields with defaults
+        lastRemindedAt: lastRemindedAtDate,
+        followUps: data.followUps && typeof data.followUps === 'object' ? {
+             enabled: typeof data.followUps.enabled === 'boolean' ? data.followUps.enabled : true, // Default to enabled
+             intervalDays: typeof data.followUps.intervalDays === 'number' ? data.followUps.intervalDays : 3, // Default to 3 days
+         } : { // Default structure if followUps doesn't exist
+             enabled: true,
+             intervalDays: 3,
+         },
       };
       return quoteData;
     } else {
