@@ -3,7 +3,6 @@ import Stripe from "stripe";
 import { NextApiRequest, NextApiResponse } from "next";
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Import admin app initializer
 import { getAuth as getAdminAuth } from 'firebase-admin/auth'; // Import admin auth
-import { getFirestore } from 'firebase-admin/firestore'; // Import Firestore admin
 
 // Initialize Stripe with secret key from environment variables
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
@@ -66,15 +65,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     // TODO: Check if the user already has a Stripe Account ID stored in your database
-    // const db = getFirestore(getFirebaseAdminApp());
-    // const userDoc = await db.collection('users').doc(userIdFromToken).get();
-    // const existingStripeAccountId = userDoc.data()?.stripeAccountId;
-    // if (existingStripeAccountId) {
-    //    console.log(`User ${userIdFromToken} already has Stripe Account ID: ${existingStripeAccountId}`);
-    //    // Optionally create a login link instead of an onboarding link if account exists
-    //    // const loginLink = await stripe.accountLinks.create({ account: existingStripeAccountId, type: 'account_login' });
-    //    // return res.status(200).json({ url: loginLink.url });
-    // }
+    // If they do, you might want to create an account link for login/dashboard access
+    // instead of onboarding.
 
     // Create a Stripe Express account
     const account = await stripe.accounts.create({
@@ -95,32 +87,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       metadata: { userId: userIdFromToken } // Link Firebase UID in Stripe metadata
     });
 
-    // --- IMPORTANT: Store Stripe Account ID ---
-    // After the user completes onboarding via the accountLink.url,
-    // Stripe will redirect them back to your 'return_url'.
-    // You should ideally use Stripe Webhooks (specifically `account.updated`)
-    // to reliably know when onboarding is complete and the account is ready.
-    // Alternatively, on the 'return_url' page, you could verify the account status.
-    //
-    // Once verified, store `account.id` in your Firestore user document.
-    // Example (should be done in webhook handler or return page logic):
-    /*
-    try {
-        const db = getFirestore(getFirebaseAdminApp());
-        const userRef = db.collection('users').doc(userIdFromToken); // userIdFromToken from webhook event or session
-        await userRef.update({
-            stripeAccountId: account.id, // Store the ID from the account object
-            stripeAccountStatus: 'onboarding_complete' // Example status field
-        });
-        console.log(`Stored Stripe Account ID ${account.id} for user ${userIdFromToken}`);
-    } catch (dbError) {
-        console.error(`Failed to store Stripe Account ID for user ${userIdFromToken}:`, dbError);
-        // Handle database update error (e.g., retry, log)
-    }
-    */
-    // --- End Store Stripe Account ID ---
-
-
     // Create an account link for onboarding
     const accountLink = await stripe.accountLinks.create({
       account: account.id,
@@ -128,6 +94,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return_url: `${appUrl}/dashboard/settings?stripe_return=1`, // URL after successful onboarding
       type: "account_onboarding"
     });
+
+    // --- IMPORTANT: Store Stripe Account ID in Firestore ---
+    // This should ideally happen AFTER the user completes onboarding,
+    // typically triggered by a Stripe webhook (account.updated).
+    // Storing it here is preliminary; the account isn't fully usable yet.
+    // try {
+    //     const db = getFirestore(getFirebaseAdminApp());
+    //     const userRef = db.collection('users').doc(userIdFromToken);
+    //     await userRef.set({ stripeAccountId: account.id }, { merge: true });
+    //     console.log(`Stored preliminary Stripe Account ID ${account.id} for user ${userIdFromToken}`);
+    // } catch (dbError) {
+    //     console.error(`Failed to store Stripe Account ID for user ${userIdFromToken}:`, dbError);
+    //     // Handle DB error, maybe notify monitoring
+    // }
+    // --- End Store Stripe Account ID ---
 
     res.status(200).json({ url: accountLink.url });
 
@@ -137,5 +118,3 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(500).json({ error: err.message || "Stripe connection failed" });
   }
 }
-
-
