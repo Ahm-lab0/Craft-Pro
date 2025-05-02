@@ -1,11 +1,13 @@
 // app/estimates/components/client-selector.tsx
 "use client";
-import { useFirestoreCollectionData } from "reactfire";
-import { query, collection, orderBy } from "firebase/firestore";
+// Remove reactfire import
+// import { useFirestoreCollectionData } from "reactfire";
+import { query, collection, orderBy, onSnapshot, DocumentData, QueryDocumentSnapshot } from "firebase/firestore"; // Import onSnapshot
 import { db, auth } from "@/lib/firebase/config"; // Import client SDK instances
-import { Combobox } from "@/components/ui/combobox"; // Assuming Combobox component exists
-import { useState, useEffect } from "react"; // For managing query enabled state
-import { Skeleton } from "@/components/ui/skeleton"; // For loading state
+import { Combobox from "@/components/ui/combobox"; // Assuming Combobox component exists
+import { useState, useEffect } from "react"; // For managing state
+import { Skeleton from "@/components/ui/skeleton"; // For loading state
+import { Input from "@/components/ui/input"; // For error state
 
 // Define the structure for client data expected from Firestore
 interface ClientOption {
@@ -22,30 +24,58 @@ interface ClientSelectorProps {
 
 export function ClientSelector({ value, onChange }: ClientSelectorProps) {
   const [userId, setUserId] = useState<string | null>(null);
+  const [clients, setClients] = useState<ClientOption[]>([]); // State for clients
+  const [loading, setLoading] = useState(true); // State for loading
+  const [error, setError] = useState<string | null>(null); // State for error
 
   // Get the current user ID on mount
   useEffect(() => {
-    const unsubscribe = auth?.onAuthStateChanged(user => {
-      setUserId(user?.uid || null);
+    const unsubscribeAuth = auth?.onAuthStateChanged(user => {
+      const currentUid = user?.uid || null;
+      setUserId(currentUid);
+      if (!currentUid) {
+          setLoading(false); // Stop loading if no user
+          setClients([]); // Clear clients if user logs out
+      }
     });
-    return () => unsubscribe?.(); // Cleanup auth listener
+    return () => unsubscribeAuth?.(); // Cleanup auth listener
   }, []);
 
-  // Construct the query only when userId is available
-  const clientsQuery = userId && db
-    ? query(
+  // Fetch clients using onSnapshot when userId is available
+  useEffect(() => {
+    if (!userId || !db) {
+      // Don't try to fetch if prerequisites aren't met
+      // Loading state is handled by the initial auth check
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const clientsQuery = query(
         collection(db, "users", userId, "clients"),
         orderBy("name") // Order clients alphabetically by name
-      )
-    : null; // Query is null if not ready
+    );
 
-  // Fetch data using reactfire, conditionally based on clientsQuery
-  const { status, data: clients } = useFirestoreCollectionData<ClientOption>(
-    clientsQuery!, // Use non-null assertion as hook runs conditionally
-    {
-      idField: "id", // Add document ID as 'id' property
-    }
-  );
+    const unsubscribe = onSnapshot(clientsQuery, (querySnapshot) => {
+        const fetchedClients = querySnapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => ({
+            id: doc.id,
+            ...(doc.data() as Omit<ClientOption, 'id'>), // Cast data, excluding id
+        }));
+        setClients(fetchedClients);
+        setLoading(false);
+        setError(null); // Clear error on successful fetch
+    }, (err) => {
+        console.error("Error fetching clients for selector:", err);
+        setError("Failed to load clients.");
+        setLoading(false);
+        setClients([]); // Clear clients on error
+    });
+
+    // Cleanup Firestore listener on unmount or when userId changes
+    return () => unsubscribe();
+
+  }, [userId]); // Rerun effect when userId changes
 
   // Prepare options for the Combobox
   const comboboxOptions = clients?.map(c => ({
@@ -53,15 +83,15 @@ export function ClientSelector({ value, onChange }: ClientSelectorProps) {
     label: c.company ? `${c.name} (${c.company})` : c.name, // Display name (and company if exists)
   })) || [];
 
-  if (status === "loading" || !userId) {
-    // Show skeleton while loading or waiting for user ID
+  if (loading) {
+    // Show skeleton while loading
     return <Skeleton className="h-10 w-full" />;
   }
 
-  if (status === "error") {
+  if (error) {
      // Handle error state, maybe show a disabled input or error message
-     console.error("Error loading clients for selector.");
-     return <Input placeholder="Error loading clients" disabled className="bg-destructive/10 border-destructive" />;
+     console.error("Error loading clients for selector:", error);
+     return <Input placeholder={`Error: ${error}`} disabled className="bg-destructive/10 border-destructive" />;
   }
 
   return (

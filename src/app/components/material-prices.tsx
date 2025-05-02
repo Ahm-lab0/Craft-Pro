@@ -2,16 +2,17 @@
 "use client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'; // Import Card components
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'; // Import Table components
-import { Button } from '@/components/ui/button'; // Import Button
+import { Button from '@/components/ui/button'; // Import Button
 // Remove geolocation hook import
 // import { useGeoLocation } from '@/hooks/useGeoLocation';
-import { db } from '@/lib/firebase/config'; // Import db instance
-// import { useFirestoreDocData } from 'reactfire'; // reactfire might not be installed/configured
-import { useState, useEffect } from 'react'; // Using useState/useEffect for now
-import { doc, onSnapshot } from 'firebase/firestore'; // Import Firestore functions
-import { useToast } from '@/hooks/use-toast'; // Import toast for feedback
-import { Loader2, AlertCircle, RefreshCw, MapPin } from 'lucide-react'; // Import icons
-import { ManualLocationInput } from './manual-location-input'; // Import manual location input
+import { db from '@/lib/firebase/config'; // Import db instance
+// Remove reactfire import
+// import { useFirestoreDocData from 'reactfire';
+import { useState, useEffect from 'react'; // Using useState/useEffect for now
+import { doc, onSnapshot from 'firebase/firestore'; // Import Firestore functions
+import { useToast from '@/hooks/use-toast'; // Import toast for feedback
+import { Loader2, AlertCircle, RefreshCw, MapPin from 'lucide-react'; // Import icons
+import { ManualLocationInput from './manual-location-input'; // Import manual location input
 
 // Define a type for the expected structure of a material item
 interface MaterialItem {

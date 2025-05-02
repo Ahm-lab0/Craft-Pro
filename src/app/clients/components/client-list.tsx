@@ -2,8 +2,8 @@
 "use client";
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { db, auth } from "@/lib/firebase/config"; // Import client SDK instances
+import { Button from "@/components/ui/button";
+import { db, auth from "@/lib/firebase/config"; // Import client SDK instances
 import {
   query,
   collection,
@@ -16,9 +16,9 @@ import {
   Timestamp // Import Timestamp for type definition
 } from "firebase/firestore";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertCircle, UserRoundPlus, Loader2 } from "lucide-react"; // Import icons
+import { Skeleton from "@/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle from "@/components/ui/alert";
+import { AlertCircle, UserRoundPlus, Loader2 from "lucide-react"; // Import icons
 
 // Define the Client interface based on the Firestore structure
 interface Client {
