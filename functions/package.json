@@ -15,8 +15,8 @@
   },
   "main": "lib/index.js",
   "dependencies": {
-    "firebase-admin": "^11.11.1",
-    "firebase-functions": "^4.9.0"
+    "firebase-admin": "latest",
+    "firebase-functions": "latest"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.10.0",
