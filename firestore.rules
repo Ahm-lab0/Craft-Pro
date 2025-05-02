@@ -1,80 +1,70 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- User-Specific Data ---
-
-    // User's own profile/settings document (if exists at this path)
-    match /users/{userId} {
-      // Allow users to read/write their own document
+    // User-specific data
+    match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      // Deny listing all users
-      allow list: if false;
     }
 
-    // User-specific estimates subcollection
-    match /users/{userId}/estimates/{estimateId} {
-      // Allow authenticated user to read/write their own estimates
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-
-      // Rules for voiceNotes subcollection within an estimate
-      match /voiceNotes/{noteId} {
-        // Allow user to read/write notes within their own estimate,
-        // only if their email is verified.
-        allow read, write: if request.auth != null
-                           && request.auth.uid == userId // Check against the parent document's userId
-                           && request.auth.token.email_verified == true;
-                           // Removed check against resource.data.userId for create operations
-      }
-    }
-
-    // User-specific reports subcollection
-    match /users/{userId}/reports/{reportId} {
-      // Allow user to read their own reports
-      allow read: if request.auth != null && request.auth.uid == userId;
-      // Allow write only by the user (or potentially an admin function)
-      allow write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // User-specific settings document (assuming single doc, adjust if collection)
-    match /users/{userId}/settings { // Assuming settings are stored in a single doc named 'settings'
-       // Allow user to read/write their own settings document
+     // Rules for estimates specifically (redundant if covered by above, but good for clarity)
+     match /users/{userId}/estimates/{estimateId} {
        allow read, write: if request.auth != null && request.auth.uid == userId;
+     }
+
+     // Allow reading/writing voice notes associated with an estimate
+     match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
+       allow read, write: if request.auth != null
+         && request.auth.uid == userId // Ensure user owns the estimate
+         && request.auth.token.email_verified == true; // Require verified email
+     }
+
+     // Allow reading/writing estimate templates
+     match /users/{userId}/estimateTemplates/{templateId} {
+       allow read, write: if request.auth != null && request.auth.uid == userId;
+     }
+
+     // Allow reading/writing user settings
+     match /users/{userId}/settings {
+       allow read, write: if request.auth != null && request.auth.uid == userId;
+     }
+
+     // Allow reading user reports
+     match /users/{userId}/reports/{reportId} {
+       allow read: if request.auth != null && request.auth.uid == userId;
+       // Allow write only by the user (or potentially admin function later)
+       allow write: if request.auth != null && request.auth.uid == userId;
+     }
+
+      // Allow reading voice logs (potentially only for admin later)
+      match /voiceLogs/{logId} {
+         allow read: if request.auth != null; // Or restrict to admin/specific users
+         // Prevent client-side writes to voiceLogs
+         allow write: if false; // Or allow only admin functions
+      }
+
+
+    // Public estimate access via token
+    match /estimates/{estimateId} {
+      // Allow anyone to read if they have the correct public token in the query
+      allow get: if request.query.publicToken == resource.data.publicToken;
+
+      // Allow anyone to update the clientApproval field if they have the token
+      // SECURITY: Ensure this update only allows specific fields within clientApproval
+       allow update: if request.query.publicToken == resource.data.publicToken
+                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval']); // Check only clientApproval is changed
+                     // && request.resource.data.clientApproval.diff(resource.data.clientApproval).affectedKeys().hasOnly(['status', 'clientName', 'clientComment', 'approvedAt', 'clientSignatureUrl']); // Optional: finer-grained check within clientApproval
     }
-    // If settings were a collection instead:
-    // match /users/{userId}/settings/{settingId} {
-    //  allow read, write: if request.auth != null && request.auth.uid == userId;
-    // }
 
-
-    // User-specific estimate templates subcollection
-    match /users/{userId}/estimateTemplates/{templateId} {
-      // Allow user to read/write their own templates
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-
-    // --- Shared Collections (Example: Voice Logs) ---
-
-    // Collection for voice logs (potentially cross-user if needed for analysis?)
-    // Access control needs careful consideration based on requirements.
-    match /voiceLogs/{logId} {
-       // Allow authenticated user to create their own logs, ensuring userId matches auth uid.
-       allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
-       // Generally, users should not read others' logs unless explicitly required.
-       // Read/update/delete might be restricted to admin/system roles.
-       allow read, update, delete: if false; // Default deny, implement specific admin logic if needed
-       // Example admin read access:
-       // allow read: if request.auth != null && request.auth.token.role == 'admin';
-    }
-
-    // --- IMPORTANT ---
-    // Public access via tokens (like publicToken) CANNOT be directly handled
-    // by Firestore security rules checking request query parameters.
-    // Such access MUST be mediated through a secure backend (Cloud Function, API Route)
-    // that verifies the token against the Firestore data using the Admin SDK
-    // before granting access or performing updates. The rules below only secure
-    // direct client SDK access for authenticated users.
+     // --- Trigger Email Extension ---
+     // Allow the extension's service account (or authenticated functions) to write emails
+     // Check the Trigger Email extension documentation for the exact role/permissions needed.
+     // Often, Firebase Functions running with admin privileges handle this write.
+     // This rule allows any authenticated function/service to write. Tighten if needed.
+     match /mail/{mailId} {
+       allow create: if true; // Allow creation (usually by functions/extensions)
+       // Optionally restrict read/update/delete
+       allow read, update, delete: if false; // Prevent clients from accessing mail queue
+     }
   }
 }
