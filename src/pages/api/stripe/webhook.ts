@@ -22,7 +22,7 @@ if (!webhookSecret) {
     // Handle error appropriately
 }
 
-// Function to log Stripe errors to Firestore
+// Function to log Stripe errors to Firestore (example, keep existing if preferred)
 async function logStripeError(error: any, context: string, eventId?: string, userId?: string | null, accountId?: string | null) {
     try {
         const adminApp = getFirebaseAdminApp();
@@ -45,7 +45,7 @@ async function logStripeError(error: any, context: string, eventId?: string, use
     }
 }
 
-// Function to log Stripe webhook activity
+// Function to log Stripe webhook activity (example, keep existing if preferred)
 async function logStripeWebhookActivity(eventId: string, eventType: string, userId: string | null, details: Record<string, any> = {}) {
     if (!userId && !details.accountId && !details.customerId) return; // Avoid logging if no identifier
     try {
@@ -67,7 +67,6 @@ async function logStripeWebhookActivity(eventId: string, eventType: string, user
     }
 }
 
-
 // --- Firestore Update Helper ---
 async function updateUserStripeStatus(userId: string, updateData: Record<string, any>) {
     try {
@@ -78,14 +77,80 @@ async function updateUserStripeStatus(userId: string, updateData: Record<string,
         console.log(`Firestore updated successfully for user ${userId}.`, updateData);
     } catch (dbError: any) {
         console.error(`Failed to update Firestore for user ${userId}:`, dbError);
-        // Log this error specifically
         await logStripeError(dbError, 'firestore-update-failure', undefined, userId, updateData.stripeAccountId);
-        // Depending on requirements, you might want to retry or alert monitoring
     }
 }
 // --- End Firestore Update Helper ---
 
+// Helper function to handle account updates
+async function handleAccountUpdate(account: Stripe.Account) {
+    const adminApp = getFirebaseAdminApp();
+    const db = getFirestore(adminApp);
 
+    // Find user based on the Stripe Account ID (assuming you store it like this)
+    const userQuery = db.collection("users").where("stripeAccountId", "==", account.id).limit(1);
+    const userSnapshot = await userQuery.get();
+
+    if (userSnapshot.empty) {
+      console.warn("Webhook Received: No user found for Stripe account:", account.id);
+      // Optionally log this warning to Firestore errors collection
+      await logStripeError({ message: `No user found matching Stripe account ID ${account.id}` }, 'webhook-account-update-user-not-found', undefined, undefined, account.id);
+      return; // Exit if no matching user
+    }
+
+    const userRef = userSnapshot.docs[0].ref;
+    const userId = userRef.id;
+
+    // Determine verification status based on charges_enabled and payouts_enabled
+    // Also consider requirements.currently_due
+    const isVerified = account.charges_enabled && account.payouts_enabled;
+    const needsAttention = account.requirements?.currently_due && account.requirements.currently_due.length > 0;
+
+    const updates = {
+      stripeStatus: needsAttention ? "action_required" : (isVerified ? "verified" : "unverified"), // More nuanced status
+      stripeRequirements: account.requirements?.currently_due || [], // Store currently due requirements
+      stripeAccountVerified: isVerified, // Store boolean verification status
+      stripeChargesEnabled: account.charges_enabled,
+      stripePayoutsEnabled: account.payouts_enabled,
+    };
+
+    await updateUserStripeStatus(userId, updates); // Use helper to update Firestore
+    await logStripeWebhookActivity(account.id, 'account.updated', userId, { accountId: account.id, newStatus: updates.stripeStatus }); // Log activity
+    console.log(`Updated Stripe status for user ${userId} based on account ${account.id} status: ${updates.stripeStatus}`);
+}
+
+// Helper function to handle checkout completion
+async function handleCheckoutCompletion(session: Stripe.Checkout.Session) {
+    const userId = session.metadata?.firebaseUID || null; // Extract Firebase UID from metadata
+    const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id;
+    const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+
+    console.log(`Handling checkout completion for session: ${session.id}, UserID: ${userId}, Customer: ${customerId}, Subscription: ${subscriptionId}`);
+
+    if (!userId) {
+        console.error(`Webhook Error: Missing firebaseUID in metadata for checkout session ${session.id}. Cannot update user.`);
+        await logStripeError({ message: `Missing firebaseUID in metadata for checkout session ${session.id}` }, 'webhook-checkout-missing-userid', session.id);
+        return; // Stop processing if we can't link to a user
+    }
+    if (!subscriptionId || !customerId) {
+        console.error(`Webhook Error: Missing subscription or customer ID in checkout session ${session.id}. Cannot update user fully.`);
+        await logStripeError({ message: `Missing subscription or customer ID in checkout session ${session.id}` }, 'webhook-checkout-missing-ids', session.id, userId);
+        // Continue to update what we can, but log the error
+    }
+
+    // Update the user document in Firestore
+    const updateData = {
+        stripeSubscriptionId: subscriptionId || null,
+        stripeCustomerId: customerId || null,
+        subscriptionStatus: 'active', // Assume active on completion
+        plan: 'pro', // Assume this checkout session is for the 'pro' plan
+        // Add other fields to update based on your application logic
+    };
+    await updateUserStripeStatus(userId, updateData); // Use helper function
+    await logStripeWebhookActivity(session.id, 'checkout.session.completed', userId, { customerId: customerId, subscriptionId: subscriptionId }); // Log activity
+}
+
+// Export config and main handler
 export const config = { api: { bodyParser: false } };
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -99,7 +164,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const sig = req.headers["stripe-signature"];
-    let event: Stripe.Event | null = null; // Initialize event as null
+    let event: Stripe.Event | null = null;
 
     try {
         const buf = await buffer(req);
@@ -112,13 +177,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         // Construct the event using the raw body text and signature
         try {
             event = stripe.webhooks.constructEvent(
-              buf.toString(), // Pass buffer as string
+              buf.toString(),
               sig,
               webhookSecret
             );
         } catch (err: any) {
              console.error(`Webhook signature verification failed: ${err.message}`);
-             // Log verification failure specifically
              await logStripeError(err, 'webhook-signature-verification');
              return res.status(400).send(`Webhook Error: ${err.message}`);
         }
@@ -126,120 +190,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         console.log(`Webhook received: ${event.type}, ID: ${event.id}`);
 
         // Handle the event
-        let userId: string | null = null;
-        let accountId: string | null = null;
-        let customerId: string | Stripe.Customer | Stripe.DeletedCustomer | null = null;
-        let eventSpecificDetails: Record<string, any> = {}; // Details for logging
-
         switch (event.type) {
-            case 'account.updated':
-                const account = event.data.object as Stripe.Account;
-                accountId = account.id;
-                userId = account.metadata?.userId || null; // Get userId from metadata
-                eventSpecificDetails = { accountId: accountId, requirements: account.requirements, charges_enabled: account.charges_enabled, payouts_enabled: account.payouts_enabled };
-                console.log(`Handling account.updated for account: ${accountId}, UserID (metadata): ${userId}`);
-
-                if (!userId) {
-                    console.warn(`Webhook Warning: Missing userId in metadata for account ${accountId}. Cannot update Firestore.`);
-                    // Log this specifically if needed
-                    await logStripeError({ message: "Missing userId in account metadata" }, 'account-updated-missing-userid', event.id, null, accountId);
-                    break; // Skip processing if we can't link to a user
-                }
-
-                const accountVerified = account.charges_enabled && account.payouts_enabled && account.details_submitted;
-                const requiresAttention = account.requirements?.currently_due && account.requirements.currently_due.length > 0;
-                const stripeStatus = accountVerified ? 'verified' : (requiresAttention ? 'action_required' : 'pending');
-
-                const updateData = {
-                    stripeAccountId: account.id,
-                    stripeStatus: stripeStatus,
-                    stripeAccountVerified: accountVerified,
-                    stripeRequirements: account.requirements,
-                    stripeChargesEnabled: account.charges_enabled,
-                    stripePayoutsEnabled: account.payouts_enabled,
-                };
-                await updateUserStripeStatus(userId, updateData); // Use helper function
-                await logStripeWebhookActivity(event.id, event.type, userId, eventSpecificDetails); // Log activity
+            case "account.updated":
+                await handleAccountUpdate(event.data.object as Stripe.Account);
                 break;
-
-            case 'checkout.session.completed':
-                const session = event.data.object as Stripe.Checkout.Session;
-                userId = session.metadata?.firebaseUID || null; // Get Firebase UID from metadata
-                customerId = session.customer;
-                eventSpecificDetails = { sessionId: session.id, customerId: customerId, subscriptionId: session.subscription };
-                console.log(`Handling checkout.session.completed for session: ${session.id}, UserID (metadata): ${userId}`);
-
-                 if (session.subscription) {
-                    const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
-                    console.log("Subscription ID:", subscriptionId);
-
-                    if (userId) {
-                        const subUpdateData = {
-                            stripeSubscriptionId: subscriptionId,
-                            stripeCustomerId: typeof customerId === 'string' ? customerId : customerId?.id, // Store Customer ID string
-                            subscriptionStatus: 'active', // Assuming immediate activation
-                            plan: 'pro', // Assuming this checkout is for the 'pro' plan
-                        };
-                         await updateUserStripeStatus(userId, subUpdateData); // Use helper function
-                         await logStripeWebhookActivity(event.id, event.type, userId, eventSpecificDetails); // Log activity
-                    } else {
-                        console.warn("Webhook Warning: Missing firebaseUID in checkout session metadata. Cannot link subscription to user.");
-                        await logStripeError({ message: "Missing firebaseUID in checkout session metadata" }, 'checkout-session-completed-missing-userid', event.id, null);
-                    }
-                 } else {
-                     console.warn(`Webhook Warning: Checkout session ${session.id} completed but no subscription ID found.`);
-                     await logStripeError({ message: "Checkout session completed without subscription ID" }, 'checkout-session-completed-no-subscription', event.id, userId);
-                 }
+            case "checkout.session.completed":
+                await handleCheckoutCompletion(event.data.object as Stripe.Checkout.Session);
                 break;
-
-             case 'invoice.payment_succeeded':
-                const invoice = event.data.object as Stripe.Invoice;
-                accountId = typeof invoice.account === 'string' ? invoice.account : null; // Get connected account ID if applicable
-                customerId = invoice.customer;
-                eventSpecificDetails = { invoiceId: invoice.id, customerId: customerId, accountId: accountId, amountPaid: invoice.amount_paid };
-                console.log(`Handling invoice.payment_succeeded for invoice: ${invoice.id}, Customer: ${customerId}, Account: ${accountId}`);
-                // TODO: Fetch user based on invoice.customer (Stripe Customer ID) and update subscription/payment status
-                // Example: const user = await findUserByStripeCustomerId(invoice.customer); if (user) { await updateUserSubscriptionStatus(user.id, 'active'); await logStripeWebhookActivity(event.id, event.type, user.id, eventSpecificDetails); }
-                break;
-
-             case 'customer.subscription.deleted':
-             case 'customer.subscription.updated':
-                const subscription = event.data.object as Stripe.Subscription;
-                accountId = typeof subscription.account === 'string' ? subscription.account : null; // Get connected account ID if applicable
-                customerId = subscription.customer;
-                eventSpecificDetails = { subscriptionId: subscription.id, customerId: customerId, accountId: accountId, status: subscription.status };
-                console.log(`Handling subscription update/delete: ${subscription.id}, Status: ${subscription.status}, Customer: ${customerId}, Account: ${accountId}`);
-                // TODO: Fetch user based on subscription.customer (Stripe Customer ID) and update role/status in Firestore
-                // Example: const user = await findUserByStripeCustomerId(subscription.customer); if (user) { await updateUserSubscriptionStatus(user.id, subscription.status); await logStripeWebhookActivity(event.id, event.type, user.id, eventSpecificDetails); }
-                break;
-
-            // ... handle other event types as needed
-
+            // Add other event types as needed
+            // case 'invoice.payment_succeeded':
+            //   // ...
+            //   break;
+            // case 'customer.subscription.deleted':
+            //   // ...
+            //   break;
             default:
-                console.log(`Unhandled event type ${event.type}`);
+                console.log(`Unhandled webhook event type: ${event.type}`);
                 // Optionally log unhandled events for monitoring
                 await logStripeWebhookActivity(event.id, `unhandled_${event.type}`, null, { objectType: (event.data.object as any)?.object });
         }
 
-        // Return a 200 response to acknowledge receipt of the event
-        res.status(200).send(`Received event: ${event.id}`);
+        res.status(200).json({ received: true });
 
-    } catch (error: any) {
-         console.error("Error handling webhook event:", error);
-         // Log the error with event details if available
-         await logStripeError(error, 'webhook-general-handler-error', event?.id);
-         res.status(500).send('Webhook handler failed');
+    } catch (err: any) {
+        console.error("❌ Webhook processing error:", err);
+        // Log the error with event details if available
+        await logStripeError(err, 'webhook-general-handler-error', event?.id);
+        res.status(500).send(`Webhook Error: ${(err as Error).message || 'Unknown error'}`);
     }
 }
-
-// Placeholder function - replace with your actual logic to find user by Stripe ID
-// async function findUserByStripeCustomerId(customerId: string | Stripe.Customer | Stripe.DeletedCustomer | null): Promise<{ id: string } | null> {
-//     if (!customerId || typeof customerId !== 'string') return null;
-//     // Query your Firestore 'users' collection where stripeCustomerId === customerId
-//     return null;
-// }
-
-// Placeholder function - replace with your actual logic to update user subscription
-// async function updateUserSubscriptionStatus(userId: string, status: Stripe.Subscription.Status) {
-//     // Update the user document in Firestore based on the Stripe subscription status
-// }
