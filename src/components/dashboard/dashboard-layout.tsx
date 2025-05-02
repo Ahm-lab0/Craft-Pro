@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2 } from 'lucide-react'; // Add Settings icon
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle } from 'lucide-react'; // Added PlusCircle
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
@@ -231,7 +231,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         </SidebarHeader>
         <SidebarContent className="p-2">
           <SidebarMenu>
-            <SidebarMenuItem>
+            {/* <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
                 isActive={pathname === "/"}
@@ -239,10 +239,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               >
                 <Link href="/">
                   <LayoutDashboard />
-                  <span>{t('dashboard')}</span> {/* Use translation */}
+                  <span>{t('dashboard')}</span>
                 </Link>
               </SidebarMenuButton>
-            </SidebarMenuItem>
+            </SidebarMenuItem> */}
              <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
@@ -252,6 +252,18 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 <Link href="/estimates">
                   <FileText />
                   <span>{t('estimates')}</span> {/* Use translation */}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+             <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                isActive={pathname === "/estimates/new"}
+                tooltip={t('newEstimate')} // Use translation for tooltip
+              >
+                <Link href="/estimates/new">
+                  <PlusCircle />
+                  <span>{t('newEstimate')}</span> {/* Use translation */}
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
