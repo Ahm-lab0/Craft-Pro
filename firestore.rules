@@ -1,48 +1,48 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // User Document - Allow read for authenticated users (needed for schedulers/settings)
-    // Consider restricting write access more granularly if needed.
-    match /users/{userId} {
-      allow read: if request.auth != null; // Allow any authenticated user to read (e.g., for scheduler to list users)
-                                          // If scheduler runs with service account, this might not be necessary,
-                                          // but better to be explicit if client-triggered actions need user lists.
-                                          // SECURITY: Consider if listing users is acceptable.
-                                          // Alternatively, scheduler could use admin SDK which bypasses rules.
-      allow write: if request.auth != null && request.auth.uid == userId; // Only user can write to their own top-level doc (e.g., profile info)
-    }
-
-    // User Estimates - Only the owner can read/write
+    // Allow users to read/write their own estimates
     match /users/{userId}/estimates/{estimateId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // User Reports - Only the owner can read/write (or admin/scheduler via SDK)
+    // Allow users to read/write their own voice notes within their estimates,
+    // ensuring the note's userId field matches the requester's UID and email is verified.
+    match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
+      allow read, write: if request.auth != null
+                          && request.auth.uid == userId // Match user path
+                          && request.auth.token.email_verified == true
+                          && request.auth.uid == request.resource.data.userId; // Match userId field on write/update
+                          // For reads, check against existing resource data
+                          // allow read: if request.auth != null && request.auth.uid == userId && resource.data.userId == userId;
+                          // Combine for simplicity if write rules imply read access is needed first
+    }
+
+
+    // Allow users to read/write their own reports
     match /users/{userId}/reports/{reportId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // User Settings (like voice logging preference) - Only the owner can read/write
-    match /users/{userId}/settings/{settingDoc=**} { // Use wildcard for potential nested settings
+    // Allow users to read/write their own settings document
+    match /users/{userId}/settings {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Voice Logs - Restrict write access (e.g., only via backend function/flow)
-    // Read access might be granted to the user or admin roles.
+     // Allow authenticated users to read voiceLogs (adjust as needed, maybe restrict to admin?)
+     // Consider if users should only read their *own* logs.
     match /voiceLogs/{logId} {
-       // Allow read only by the user who owns the log (if userId field exists in the log)
-       // allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-       // OR allow read only by admin (requires checking custom claims)
-       // allow read: if request.auth != null && request.auth.token.role == 'admin';
-
-       // Disallow direct client writes. Writes should happen via trusted backend (flow/function).
-       allow write: if false;
-       allow read: if false; // Example: Disallow client reads too, only backend access
+        // Example: Allow only admins to read all logs
+        // allow read: if request.auth != null && request.auth.token.role == 'admin';
+        // Example: Allow users to read their own logs
+         allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+         // Example: Allow authenticated users to write (Genkit function needs auth)
+         // Need to ensure the function runs with authentication context or a trusted service account.
+         // If function uses Admin SDK, it bypasses these rules. If it uses client SDK with user auth, allow write.
+         allow create: if request.auth != null; // Allow logged-in users to create logs via the flow
     }
 
-     // Optional: Rules for other collections if they exist (e.g., clients, templates)
-
+    // Deny all other access by default
   }
 }
