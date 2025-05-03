@@ -2,7 +2,7 @@
 import { getFirebaseAdminApp } from "@/lib/firebase/server"; // Use admin SDK for server-side fetches
 import { getFirestore } from 'firebase-admin/firestore'; // Use admin Firestore
 import { notFound } from "next/navigation";
-import { ApprovalForm } from "./approval-form"; // Client component for interaction
+import { EstimateApprovalForm } from "@/components/estimates/EstimateApprovalForm"; // Client component for interaction
 import type { Quote, EstimateItem } from '@/types/quote'; // Import types
 import { Badge } from "@/components/ui/badge"; // Import Badge
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"; // Import Card
@@ -183,7 +183,7 @@ export default async function PublicEstimatePage({ params }: { params: { token: 
                  <div className="border-t pt-6">
                      {/* Pass the necessary props to the client component */}
                      {/* Note: 'currentApproval' might be null/undefined initially */}
-                     <ApprovalForm
+                     <EstimateApprovalForm
                          estimateId={estimate.id}
                          userId={estimate.userId} // Pass user ID needed for the update path
                          currentApproval={estimate.clientApproval} // Pass the whole approval object

@@ -9,10 +9,8 @@ import React, { useState, useEffect } from 'react'; // Import React, useState, u
 import { collection, doc, orderBy, query, updateDoc, onSnapshot, Timestamp } from 'firebase/firestore'; // Import Firestore functions including onSnapshot
 import { db } from '@/lib/firebase/config'; // Import the db instance from config
 import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton for loading state
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'; // Import Alert for error state
-import { AlertCircle } from 'lucide-react'; // Import icon
+import {LoadingErrorStates} from '@/components/ui/LoadingErrorStates';
 
-// Define the Task interface based on Firestore structure
 interface TaskData {
     id: string; // Added by idField
     name: string;
@@ -23,14 +21,10 @@ interface TaskData {
     assignee?: string;
 }
 
-// Remove TimelineTask interface as it's no longer used
-// interface TimelineTask { ... }
-
 export function ProjectTimeline({ projectId }: { projectId: string }) {
     const [tasks, setTasks] = useState<TaskData[]>([]); // State for tasks
     const [loading, setLoading] = useState(true); // State for loading
     const [error, setError] = useState<string | null>(null); // State for errors
-
     // Validate projectId
     if (!projectId) {
         return (
@@ -95,28 +89,26 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
     // Remove handleDateChange as the component is removed
     // const handleDateChange = async (taskId: string, newStart: Date, newEnd: Date) => { ... };
 
-    // Loading State
-    if (loading) {
-        return (
-            <div className="space-y-2 p-4 border rounded-md">
-                <Skeleton className="h-8 w-1/4" /> {/* Title Skeleton */}
-                <Skeleton className="h-10 w-full" /> {/* Placeholder for timeline */}
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-            </div>
-        );
-    }
-
-    // Error State
-    if (error) {
-        return (
-            <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Error Loading Tasks</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-            </Alert>
-        );
-    }
+       const loadingContent = (
+        <div className="space-y-2 p-4 border rounded-md">
+            <Skeleton className="h-8 w-1/4" /> {/* Title Skeleton */}
+            <Skeleton className="h-10 w-full" /> {/* Placeholder for timeline */}
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+        </div>
+      );
+        
+      const emptyContent =  <p className="text-muted-foreground text-center py-4">No tasks found for this project.</p>;
+      
+      const errorContent = "Failed to load project tasks for the timeline.";
+    
+      
+    return (
+    <LoadingErrorStates loading={loading} error={error} empty={tasks.length == 0} loadingContent={loadingContent} emptyContent={emptyContent} errorContent={errorContent}>
+      {tasks.length > 0 && (
+        <div className="p-4 border rounded-md shadow-sm bg-card">
+            <h3 className="text-lg font-semibold mb-4 text-card-foreground">Project Timeline</h3>
+            
 
     return (
         <div className="p-4 border rounded-md shadow-sm bg-card">
@@ -136,7 +128,10 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
                     ))}
                    </ul>
                 </div>
+             )}
+            </div>
             )}
+    </LoadingErrorStates>
         </div>
-    );
+    )
 }

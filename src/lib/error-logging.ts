@@ -4,6 +4,19 @@
 import { db } from '@/lib/firebase/server'; // Use server-side Firestore instance (getFirestore from admin)
 import { Timestamp } from 'firebase-admin/firestore'; // Use admin timestamp
 
+
+/**
+ * Logs an error to the console with additional details.
+ *
+ * @param message A message describing the error.
+ * @param error The Error object that was caught.
+ */
+export function logErrorConsole(message: string, error: Error) {
+    console.error(message);
+    console.error("Error details:", { message: error.message, stack: error.stack });
+}
+
+
 /**
  * Logs an error to the Firestore 'errorLogs' collection.
  *

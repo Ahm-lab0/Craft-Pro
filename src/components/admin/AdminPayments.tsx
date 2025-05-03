@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton for loading
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'; // Import Alert for errors
 import { AlertCircle, Loader2, DollarSign } from 'lucide-react'; // Import icons
+import { LoadingErrorStates } from '../ui/LoadingErrorStates';
 import { useAuthContext } from '@/contexts/auth-context'; // Import auth context
 
 // Define the PaymentInfo interface based on the data model
@@ -23,8 +24,7 @@ interface PaymentInfo {
 export function AdminPayments() {
   const { user, loading: authLoading } = useAuthContext(); // Use auth context
   const [payments, setPayments] = useState<PaymentInfo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadingPayments, setLoadingPayments] = useState(true);
 
   // TODO: Implement admin role check if necessary
   // const isAdmin = user?.customClaims?.role === 'admin'; // Example role check
@@ -33,19 +33,15 @@ export function AdminPayments() {
     // Fetch payments only if user is loaded, authenticated, and potentially admin
     if (authLoading) return;
     if (!user) {
-      setError("Authentication required.");
-      setLoading(false);
+        setLoadingPayments(false);
       return;
     }
-    // Add admin check if needed: if (!isAdmin) { setError("Admin access required."); setLoading(false); return; }
+    // Add admin check if needed: if (!isAdmin) { setLoadingPayments(false); return; }
     if (!db) {
-      setError("Database connection is not available.");
-      setLoading(false);
+        setLoadingPayments(false);
       return;
     }
-
-    setLoading(true);
-    setError(null);
+    setLoadingPayments(true);
     const fetchPayments = async () => {
       try {
         const paymentsQuery = query(collectionGroup(db, "payment_info")); // Query the collection group
@@ -69,10 +65,10 @@ export function AdminPayments() {
                 balance: data.balance,
             } as PaymentInfo;
         });
-        setPayments(fetchedPayments);
+          setPayments(fetchedPayments);
       } catch (err: any) {
         console.error("Error fetching payments:", err);
-        setError("Failed to load payment information.");
+
       } finally {
         setLoading(false);
       }
@@ -85,34 +81,21 @@ export function AdminPayments() {
   // TODO: Add Admin role check UI if necessary
   // if (!isAdmin && !authLoading) { return <Alert variant="destructive">Admin access required.</Alert>; }
 
-  if (loading || authLoading) {
-    return (
-        <div className="space-y-4">
-            <Skeleton className="h-20 w-full rounded-lg" />
-            <Skeleton className="h-20 w-full rounded-lg" />
-            <Skeleton className="h-20 w-full rounded-lg" />
-        </div>
-    );
-  }
 
-  if (error) {
-    return (
-        <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-        </Alert>
-    );
-  }
-
-  if (payments.length === 0) {
-     return <p className="text-muted-foreground text-center">No payment information found for any users.</p>;
-  }
-
+    const isEmpty = payments.length === 0;
+    const loading = loadingPayments || authLoading;
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-xl font-semibold">Admin Payment Overview</h2>
+    <LoadingErrorStates loading={loading} empty={isEmpty} error={!user ? 'Authentication required' : undefined}>
+        <div className="space-y-4">
+            <h2 className="text-xl font-semibold">Admin Payment Overview</h2>
+            {payments.map(payment => (
+                <Card key={payment.id} className="shadow-sm">
+                    <CardHeader>
+                        {/* Assume payment.id is the userId here */}
+                        <CardTitle className="text-base">User ID: {payment.id}</CardTitle>
+                    </CardHeader>
+
       {payments.map(payment => (
         <Card key={payment.id} className="shadow-sm">
             <CardHeader>
@@ -128,6 +111,8 @@ export function AdminPayments() {
             </CardContent>
         </Card>
       ))}
-    </div>
+
+        </div>
+    </LoadingErrorStates>
   );
 }
