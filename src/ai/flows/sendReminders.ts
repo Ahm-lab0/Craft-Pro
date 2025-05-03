@@ -82,6 +82,12 @@ const sendRemindersInternalFlow = ai.defineFlow<
                     console.warn(`[Reminders Flow] Skipping project ${doc.id} due to missing userId, name, or dueDate.`);
                     return;
                 }
+                // Ensure dueDate is a Firestore Timestamp
+                if (!(projectData.dueDate instanceof Timestamp)) {
+                   console.warn(`[Reminders Flow] Skipping project ${doc.id} due to invalid dueDate type.`);
+                   return;
+                }
+
 
                 const notificationDocRef = notificationsRef.doc(); // Auto-generate ID
                 batch.set(notificationDocRef, {
@@ -106,6 +112,12 @@ const sendRemindersInternalFlow = ai.defineFlow<
                     console.warn(`[Reminders Flow] Skipping invoice ${doc.id} due to missing userId or dueDate.`);
                     return;
                 }
+                 // Ensure dueDate is a Firestore Timestamp
+                if (!(invoiceData.dueDate instanceof Timestamp)) {
+                   console.warn(`[Reminders Flow] Skipping invoice ${doc.id} due to invalid dueDate type.`);
+                   return;
+                }
+
                  const notificationDocRef = notificationsRef.doc(); // Auto-generate ID
                 batch.set(notificationDocRef, {
                     userId: invoiceData.userId, // User associated with the invoice
