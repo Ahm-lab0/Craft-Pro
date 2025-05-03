@@ -5,9 +5,8 @@ import '@/ai/flows/extract-items-from-text.ts'; // Text extraction flow
 import '@/ai/flows/process-estimate-image.ts'; // Image processing flow
 import '@/ai/flows/autoFollowUpReminderFlow.ts'; // Import the reminder flow
 import '@/ai/flows/generateMonthlyReportFlow.ts'; // Import the report flow
-// Updated import for the material sync flow
 import '@/lib/genkit/flows/material-sync.ts'; // Import the new material sync flow (syncMaterialsFlow)
-
+import '@/lib/genkit/flows/aggregateReports.ts'; // Import the new aggregate reports flow
 
 // Import schedulers so they are registered with the dev server/deployment
 // import '@/ai/schedulers/reminderScheduler.ts'; // Removed - no longer defines scheduler
@@ -17,5 +16,5 @@ import '@/lib/genkit/flows/material-sync.ts'; // Import the new material sync fl
 // Other flows used by server actions don't need explicit registration here
 // if they are directly exported and imported by the action files.
 
-console.log("Genkit Dev Server: Loaded flows (client acceptance, voice, text, image, reminder, report, material sync). Scheduling must be handled externally.");
+console.log("Genkit Dev Server: Loaded flows (client acceptance, voice, text, image, reminder, report, material sync, aggregate reports). Scheduling must be handled externally.");
 
