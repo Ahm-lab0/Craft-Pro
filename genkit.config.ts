@@ -24,7 +24,7 @@ export default configureGenkit({
   plugins: plugins, // Use the dynamically constructed plugins array
   flowStateStore: 'firebase', // Use Firebase Firestore for storing flow states
   traceStore: 'firebase',     // Use Firebase Firestore for storing traces
-  logLevel: 'debug',          // Set log level to debug for more detailed output
+  logLevel: 'info',          // Set log level to debug for more detailed output
   enableTracingAndMetrics: true, // Enable Genkit's tracing and metrics features
 });
 

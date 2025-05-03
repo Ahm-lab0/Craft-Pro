@@ -21,8 +21,8 @@ const pwaConfig = withPWA({
   register: true, // Register the service worker
   skipWaiting: true, // Immediately activate new service workers
   // Add other PWA options as needed, e.g., caching strategies
-  // cacheOnFrontEndNav: true,
-  // reloadOnOnline: true,
+  cacheOnFrontEndNav: true,
+  reloadOnOnline: true,
 });
 
 // Apply PWA config to Next.js config

@@ -19,7 +19,7 @@ export function middleware(request: NextRequest) {
 
   // 3. Redirect logic
   const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
-  const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route));
+  // const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route)); // Not currently used
 
   if (!sessionCookie && isProtectedRoute) {
     // If no session cookie and accessing a protected route, redirect to login
@@ -29,11 +29,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (sessionCookie && (pathname === '/login' || pathname === '/signup')) {
-     // If user has session cookie and tries to access login/signup, redirect to dashboard
-     console.log(`Middleware: User with session cookie accessing ${pathname}. Redirecting to /dashboard.`);
-     return NextResponse.redirect(new URL('/dashboard', request.url));
-  }
+  // --- REMOVED: Redirect logged-in users away from login/signup ---
+  // This block is removed to allow logged-in users to visit /login if they navigate there directly.
+  // if (sessionCookie && (pathname === '/login' || pathname === '/signup')) {
+  //    // If user has session cookie and tries to access login/signup, redirect to dashboard
+  //    console.log(`Middleware: User with session cookie accessing ${pathname}. Redirecting to /dashboard.`);
+  //    return NextResponse.redirect(new URL('/dashboard', request.url));
+  // }
 
 
   // --- Advanced Role-Based Check (Requires Server-Side Verification - Cannot be done reliably in Edge Middleware) ---

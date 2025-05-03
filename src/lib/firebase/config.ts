@@ -27,20 +27,22 @@ const missingVars: string[] = [];
 
 console.log("--- Firebase Client Config Check ---");
 requiredVars.forEach(key => {
-    // Construct the expected environment variable name (simplified)
-    const envVarName = `NEXT_PUBLIC_FIREBASE_${key.replace(/([A-Z])/g, '_$1').toUpperCase()}`; // Handle camelCase conversion
+    // Construct the expected environment variable name
+    const envVarName = `NEXT_PUBLIC_FIREBASE_${key.replace(/([A-Z])/g, '_$1').toUpperCase()}`;
     const value = firebaseConfig[key];
     // Check if value is missing, explicitly undefined, or a common placeholder
     const isMissing = !value || (typeof value === 'string' && (value.startsWith('YOUR_') || value.length < 5));
+
+    console.log(`Checking key: "${key}", expecting env var: "${envVarName}"`); // Added logging
 
     if (key === 'apiKey') {
         // More specific check for API key format (basic)
         // An API key should not contain spaces and be reasonably long.
         const plausibleApiKey = value && typeof value === 'string' && value.length > 10 && !value.includes(' ') && !value.startsWith('YOUR_');
         if (plausibleApiKey) {
-            console.log("  apiKey: FOUND and looks plausible");
+            console.log(`  ${key}: FOUND and looks plausible`);
         } else {
-            console.error("  apiKey: --- !!! MISSING, INVALID, OR A PLACEHOLDER in environment variables !!! ---");
+            console.error(`  ${key}: --- !!! MISSING, INVALID, OR A PLACEHOLDER in environment variables !!! ---`);
             console.error(`  >>> CRITICAL: Ensure ${envVarName} in '.env.local' (project root) is correct and you've RESTARTED the Next.js server (pnpm dev). <<<`);
         }
         // Add to missingVars list if it's missing OR not plausible
@@ -165,7 +167,8 @@ if (app && !firebaseInitializationError) { // Ensure app is initialized before g
     functions = undefined;
      if (typeof window !== 'undefined') { // Only log this warning client-side
         if (firebaseInitializationError) {
-             console.error("⛔ Firebase Client Services (Auth, Functions) unavailable due to initialization failure.");
+            // Logged above in the config check block
+             // console.error("⛔ Firebase Client Services (Auth, Functions) unavailable due to initialization failure.");
         } else if (!app) {
              console.warn("Firebase app not initialized. Services (Auth, Functions) unavailable.");
         }
@@ -206,13 +209,3 @@ export async function getDbInstance(): Promise<ReturnType<typeof getFirestore> |
     }
     return undefined; // Not initialized or app failed
 }
-
-// Example usage of getDbInstance
-// async function someFunction() {
-//   const firestoreDb = await getDbInstance();
-//   if (firestoreDb) {
-//     // Use firestoreDb
-//   } else {
-//     // Handle case where db is not available
-//   }
-// }

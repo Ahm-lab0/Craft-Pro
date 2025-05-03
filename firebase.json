@@ -1,15 +1,11 @@
 {
   "hosting": {
-    "public": "out",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
+    "source": ".next",
     "rewrites": [
       {
         "source": "/admin/**",
         "function": "adminRedirect"
+
       },
       {
         "source": "**",
@@ -20,6 +16,6 @@
   "functions": {
     "predeploy": "npm run build",
     "source": "functions",
-    "runtime": "nodejs18"
+    "runtime": "nodejs20"
   }
 }

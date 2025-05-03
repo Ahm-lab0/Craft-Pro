@@ -58,15 +58,11 @@ export default function HomePage() {
   const [processingError, setProcessingError] = useState<string | null>(null);
   const [activeInputMethod, setActiveInputMethod] = useState<'image' | 'voice'>('image');
 
-  // --- REMOVED Redirect Logic ---
+  // --- REMOVED Redirect Logic from useEffect ---
   // useEffect(() => {
-  //   // Only redirect if auth is not loading, user exists, and email is verified
   //   if (!loadingAuth && user && emailVerified) {
-  //     console.log("User authenticated and verified, redirecting from '/' to '/estimates'.");
-  //     router.push('/estimates');
+  //     router.push('/estimates'); // Or '/dashboard'
   //   }
-  //   // No else needed, if not authenticated/verified, DashboardLayout will handle redirection eventually,
-  //   // or the estimate creation UI will be shown.
   // }, [user, loadingAuth, emailVerified, router]);
   // --- End REMOVED Redirect Logic ---
 
