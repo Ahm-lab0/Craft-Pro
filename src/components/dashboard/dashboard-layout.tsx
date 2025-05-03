@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users, FolderKanban, FolderIcon } from 'lucide-react'; // Added FolderIcon
+import { LogOut, LayoutDashboard, FileText, QrCode, Settings, User, HelpCircle, MailWarning, RefreshCw, ShieldAlert, Loader2, PlusCircle, Users, FolderKanban, FolderIcon, AreaChart } from 'lucide-react'; // Added AreaChart
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Import Alert components
 import { useToast } from "@/hooks/use-toast"; // Import useToast
@@ -277,6 +277,19 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     <Link href="/projects">
                     <FolderIcon className="h-4 w-4" /> {/* Changed to FolderIcon */}
                     <span>Projects</span> {/* TODO: Add translation */}
+                    </Link>
+                </SidebarMenuButton>
+             </SidebarMenuItem>
+              {/* Add Reports link */}
+             <SidebarMenuItem>
+                <SidebarMenuButton
+                    asChild
+                    isActive={pathname.startsWith("/dashboard")} // Assuming reports are under /dashboard
+                    tooltip={'Reports'} // TODO: Add translation
+                >
+                    <Link href="/dashboard">
+                    <AreaChart />
+                    <span>Reports</span> {/* TODO: Add translation */}
                     </Link>
                 </SidebarMenuButton>
              </SidebarMenuItem>
