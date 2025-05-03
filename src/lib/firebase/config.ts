@@ -28,7 +28,7 @@ const missingVars: string[] = [];
 console.log("--- Firebase Client Config Check ---");
 requiredVars.forEach(key => {
     // Construct the expected environment variable name (simplified)
-    const envVarName = `NEXT_PUBLIC_FIREBASE_${key.toUpperCase()}`;
+    const envVarName = `NEXT_PUBLIC_FIREBASE_${key.replace(/([A-Z])/g, '_$1').toUpperCase()}`; // Handle camelCase conversion
     const value = firebaseConfig[key];
     // Check if value is missing, explicitly undefined, or a common placeholder
     const isMissing = !value || (typeof value === 'string' && (value.startsWith('YOUR_') || value.length < 5));
@@ -99,24 +99,29 @@ async function initializeFirestoreWithPersistence(firebaseApp: FirebaseApp): Pro
     }
     try {
         console.log("Attempting to initialize Firestore with persistence (client-side)...");
+        // Initialize Firestore first
         const firestore = initializeFirestore(firebaseApp, {
             cacheSizeBytes: CACHE_SIZE_UNLIMITED,
         });
 
+        // Then enable persistence
         await enableIndexedDbPersistence(firestore);
         console.log("Firestore offline persistence enabled successfully.");
         return firestore;
     } catch (err: any) {
         if (err.code === 'failed-precondition') {
             console.warn("Firestore Persistence Error (failed-precondition): Multiple tabs open? Persistence may be disabled in this tab.");
+            // Fallback: Return Firestore instance without persistence enabled in this tab
+             return getFirestore(firebaseApp);
         } else if (err.code === 'unimplemented') {
             console.warn("Firestore Persistence Error (unimplemented): Browser does not support offline persistence.");
+            // Fallback: Return standard Firestore instance
+             return getFirestore(firebaseApp);
         } else {
             console.error("Firestore Persistence Error:", err);
+            // Fallback: Return standard Firestore instance
+            return getFirestore(firebaseApp);
         }
-        // Fallback to in-memory persistence or standard Firestore if IndexedDB fails
-        console.log("Falling back to standard Firestore initialization (no persistence or in-memory).");
-        return getFirestore(firebaseApp);
     }
 }
 
@@ -143,7 +148,7 @@ if (app && typeof window !== 'undefined' && !firebaseInitializationError) {
 let auth: ReturnType<typeof getAuth> | undefined;
 let functions: ReturnType<typeof getFunctions> | undefined;
 
-if (app && typeof window !== 'undefined' && !firebaseInitializationError) {
+if (app && !firebaseInitializationError) { // Ensure app is initialized before getting other services
     try {
         auth = getAuth(app);
         functions = getFunctions(app);
@@ -155,13 +160,16 @@ if (app && typeof window !== 'undefined' && !firebaseInitializationError) {
         functions = undefined;
     }
 } else {
-    // Ensure services are undefined if app init failed or server-side
+    // Ensure services are undefined if app init failed
     auth = undefined;
     functions = undefined;
-     if (!firebaseInitializationError && typeof window !== 'undefined') {
-        // Log only if window exists but app init failed earlier
-        console.error("⛔ Firebase services (Auth, Functions) unavailable due to app initialization failure.");
-    }
+     if (typeof window !== 'undefined') { // Only log this warning client-side
+        if (firebaseInitializationError) {
+             console.error("⛔ Firebase Client Services (Auth, Functions) unavailable due to initialization failure.");
+        } else if (!app) {
+             console.warn("Firebase app not initialized. Services (Auth, Functions) unavailable.");
+        }
+     }
 }
 
 
@@ -185,5 +193,26 @@ export async function getDbInstance(): Promise<ReturnType<typeof getFirestore> |
             return undefined; // Init failed
         }
     }
-    return undefined; // Not initialized
+    // Attempt initialization if not already started and app exists (e.g., if called server-side initially)
+    if (app && !firebaseInitializationError && !dbInitializationPromise) {
+        console.log("Attempting direct Firestore initialization in getDbInstance.");
+        try {
+            db = getFirestore(app); // Basic init if async failed or wasn't triggered
+            return db;
+        } catch (error) {
+             console.error("Direct Firestore initialization failed in getDbInstance:", error);
+             return undefined;
+        }
+    }
+    return undefined; // Not initialized or app failed
 }
+
+// Example usage of getDbInstance
+// async function someFunction() {
+//   const firestoreDb = await getDbInstance();
+//   if (firestoreDb) {
+//     // Use firestoreDb
+//   } else {
+//     // Handle case where db is not available
+//   }
+// }
