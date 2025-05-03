@@ -113,7 +113,7 @@ export default function SignupPage() {
       console.error("Sign up error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
        // **Handle the specific API key error with detailed instructions**
-      if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
+       if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
          errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (stop and run 'pnpm dev' again). See README troubleshooting.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted after changes.");
       } else if (err.code === 'auth/email-already-in-use') {
@@ -238,3 +238,4 @@ export default function SignupPage() {
     </div>
   );
 }
+
