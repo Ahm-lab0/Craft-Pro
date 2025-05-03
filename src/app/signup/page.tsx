@@ -1,3 +1,4 @@
+
 // src/app/signup/page.tsx
 
 "use client";
@@ -5,7 +6,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth'; // Import sendEmailVerification
-import { auth } from '@/lib/firebase/config'; // Import potentially undefined auth
+// Import auth instance AND the initialization check function
+import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,21 +32,21 @@ export default function SignupPage() {
     setLoading(true);
     setError(null);
 
-    // --- Firebase Auth Check ---
-    if (!auth) {
-        const configError = "Firebase Auth is not initialized. This is critical! Please check your Firebase configuration in .env.local (ensure all NEXT_PUBLIC_ variables are correct) and RESTART your development server.";
-        console.error(configError);
+    // --- Firebase Initialization Check ---
+    if (!isFirebaseInitialized() || !auth) { // Check if initialized AND auth is defined
+        const configError = "Firebase is not configured correctly. Cannot sign up. Check .env.local and restart server. See README.";
+        console.error("Sign Up Error:", configError);
         setError(configError);
         toast({
             title: "Configuration Error",
-            description: "Firebase Auth service is unavailable. Check console & README.",
+            description: "Sign up service unavailable. Check console & README.",
             variant: "destructive",
-            duration: 10000, // Make error visible longer
+            duration: 15000, // Make error visible longer
         });
         setLoading(false);
         return;
     }
-    // --- End Firebase Auth Check ---
+    // --- End Firebase Initialization Check ---
 
 
     if (password !== confirmPassword) {
@@ -86,9 +88,11 @@ export default function SignupPage() {
       // Attempt to create user ONLY if auth is initialized (checked above)
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
+      console.log("User created successfully:", user.uid); // Log success
 
       // Send verification email
       await sendEmailVerification(user);
+      console.log("Verification email sent to:", user.email);
 
       toast({
         title: "Sign Up Almost Complete!",
@@ -109,9 +113,9 @@ export default function SignupPage() {
       console.error("Sign up error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
        // **Handle the specific API key error with detailed instructions**
-      if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your '.env.local' file, ensure 'NEXT_PUBLIC_FIREBASE_API_KEY' is correct, and RESTART your server. See README troubleshooting.";
-         console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+      if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
+         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (stop and run 'pnpm dev' again). See README troubleshooting.";
+         console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted after changes.");
       } else if (err.code === 'auth/email-already-in-use') {
         errorMessage = "This email address is already in use.";
       } else if (err.code === 'auth/invalid-email') {
@@ -130,7 +134,7 @@ export default function SignupPage() {
         title: "Sign Up Failed",
         description: errorMessage,
         variant: "destructive",
-        duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000 // Longer duration for config error
+        duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
       setLoading(false);

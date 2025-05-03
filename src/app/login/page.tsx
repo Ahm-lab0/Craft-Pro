@@ -4,7 +4,8 @@
 import { useState, useEffect } from 'react'; // Import useEffect
 import Link from 'next/link'; // Import Link
 import { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, sendEmailVerification, signOut } from 'firebase/auth'; // Import persistence types and setPersistence
-import { auth } from '@/lib/firebase/config'; // Import potentially undefined auth
+// Import auth instance AND the initialization check function
+import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,22 +28,23 @@ export default function LoginPage() {
   const { toast } = useToast();
   const router = useRouter(); // Initialize useRouter
 
-  // Effect to set persistence on component mount
+  // Effect to set persistence on component mount - ONLY if auth is initialized
   useEffect(() => {
-    if (auth) {
+    if (isFirebaseInitialized() && auth) { // Check initialization first
       setPersistence(auth, browserLocalPersistence)
         .then(() => {
           console.log("Firebase Auth persistence set to LOCAL.");
         })
         .catch((error) => {
           console.error("Error setting Firebase Auth persistence:", error);
-          // Handle the error appropriately, maybe show a toast
           toast({
             title: "Persistence Error",
             description: "Could not set login persistence. You might be logged out after closing the browser.",
             variant: "destructive"
           });
         });
+    } else {
+        console.warn("Skipping persistence setup: Firebase not initialized or auth unavailable.");
     }
   }, []); // Empty dependency array means this runs once on mount
 
@@ -53,30 +55,32 @@ export default function LoginPage() {
     setError(null);
     setVerificationError(null); // Reset verification error on new login attempt
 
-    // --- Firebase Auth Check ---
-    if (!auth) {
-        const configError = "Firebase Auth is not initialized. Check .env.local and restart your server. See README.";
-        console.error("Firebase Auth is not initialized. Critical configuration error.");
+    // --- Firebase Initialization Check ---
+    if (!isFirebaseInitialized() || !auth) {
+        const configError = "Firebase is not configured correctly. Cannot log in. Check .env.local and restart server. See README.";
+        console.error("Login Error:", configError);
         setError(configError);
         toast({
             title: "Configuration Error",
-            description: "Firebase Auth service unavailable. Check console & README.",
+            description: "Login service unavailable. Check console & README.",
             variant: "destructive",
-            duration: 10000,
+            duration: 15000,
         });
         setLoading(false);
         return;
     }
-    // --- End Firebase Auth Check ---
+    // --- End Firebase Initialization Check ---
 
     try {
       // Persistence is set via useEffect, no need to set it here anymore
 
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
+      console.log("Login attempt successful for:", user.email);
 
       // Check if email is verified
       if (!user.emailVerified) {
+        console.warn("Login failed: Email not verified for", user.email);
         await signOut(auth); // Sign out the user as they are not verified
         setVerificationError(`Your email (${user.email}) is not verified. Check your inbox/spam or resend.`);
         toast({
@@ -89,6 +93,7 @@ export default function LoginPage() {
       }
 
       // Email is verified, proceed with successful login
+      console.log("Login successful and email verified for:", user.email);
       toast({
         title: "Login Successful",
         description: "Welcome back!",
@@ -99,9 +104,9 @@ export default function LoginPage() {
       console.error("Login error:", err);
       let errorMessage = "An unexpected error occurred. Please try again.";
        // **Handle the specific API key error with detailed instructions**
-       if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-         errorMessage = "Firebase Configuration Error: Invalid API Key. Check '.env.local', ensure 'NEXT_PUBLIC_FIREBASE_API_KEY' is correct, and RESTART your server. See README.";
-         console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+       if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
+         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (stop and run 'pnpm dev' again). See README troubleshooting.";
+         console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted after changes.");
       } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
           errorMessage = "Invalid email or password.";
       } else if (err.code === 'auth/too-many-requests') {
@@ -117,7 +122,7 @@ export default function LoginPage() {
         title: "Login Failed",
         description: errorMessage,
         variant: "destructive",
-         duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000 // Longer duration for config error
+         duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
       setLoading(false);
@@ -125,19 +130,17 @@ export default function LoginPage() {
   };
 
   const handleResendVerification = async () => {
-      // --- Firebase Auth Check ---
-      if (!auth) {
-        const configError = "Firebase Auth is not initialized. Cannot resend verification. Check .env.local and restart server.";
-        console.error(configError);
+      // --- Firebase Initialization Check ---
+      if (!isFirebaseInitialized() || !auth) {
+        const configError = "Firebase is not configured correctly. Cannot resend verification. Check .env.local and restart server.";
+        console.error("Resend Verification Error:", configError);
         setError(configError);
         setVerificationError(null);
-        toast({ title: "Configuration Error", description: "Auth service not ready. Check console & README.", variant: "destructive", duration: 10000 });
+        toast({ title: "Configuration Error", description: "Auth service unavailable. Check console & README.", variant: "destructive", duration: 15000 });
         return;
       }
-      // --- End Firebase Auth Check ---
+      // --- End Firebase Initialization Check ---
 
-     // Attempt to get the user potentially entered in the form, even if not logged in
-     // This is less reliable than auth.currentUser but necessary if login failed due to verification
      const emailToVerify = email; // Use the email from the form state
 
      if (!emailToVerify) {
@@ -157,31 +160,41 @@ export default function LoginPage() {
     setError(null); // Clear general errors
     try {
        // We need a valid *user* object to call sendEmailVerification on.
-       // A common pattern is to briefly sign the user in *again* just to get the user object,
-       // send the email, then immediately sign them out. This requires the password.
-       // Alternatively, if your backend manages users, it could trigger the resend.
+       // The most reliable way is to make the user attempt login first.
+       // We check if the specific verificationError is set (meaning login failed due to verification).
+       // If not, we prompt them to try logging in.
 
-       // Simpler approach for client-side only (requires user to attempt login first):
-       // If the verificationError is set, we likely have the user object from the failed login attempt
-       // BUT that object might be stale or incorrect if the user changed the email field.
-       // Let's prompt the user to *log in again* if `auth.currentUser` isn't available.
-
-       const currentUser = auth.currentUser; // Check if a user is somehow still lingering in auth state
-
-        if (!currentUser || currentUser.email !== emailToVerify) {
-           // If no current user matches the email, we can't use the simple sendEmailVerification(user).
-           // We'll have to rely on the user trying to log in again, which handles the resend prompt
-           // during the initial failed login. Forcing a re-login here is complex.
-           // Show a message indicating they should try logging in.
+       if (!verificationError) {
            setError("Please attempt to log in first to enable email resend for this account.");
-           setVerificationError(null); // Clear specific message
            toast({ title: "Login Required", description: "Attempt login to resend verification.", variant: "default" });
            setResendingVerification(false);
            return;
+       }
+
+        // If verificationError is set, proceed (assuming 'auth' still holds the user info internally,
+        // though technically they were signed out). Firebase's `sendPasswordResetEmail` works differently.
+        // For `sendEmailVerification`, the most robust client-side approach involves handling it
+        // directly within the login failure block if `err.code === 'auth/email-not-verified'`.
+        // Calling it here separately is less standard for client-side flows.
+        // **Let's adjust the logic:** The resend button should primarily work when the verificationError is displayed.
+        // The core logic relies on Firebase's ability to handle this state temporarily after a failed login.
+
+        // Assuming Firebase handles the implicit user context for resend after failed verified login:
+        // **NOTE:** This is less guaranteed than server-side or direct user object usage.
+        // A more reliable client-side pattern involves a temporary sign-in/sign-out or server-side handling.
+        // We'll proceed with the client-side attempt assuming the user just failed login due to verification.
+        console.log("Attempting to resend verification for email:", emailToVerify);
+        // We pass 'auth' and the email. Firebase might use internal state or require re-authentication.
+        // A more robust method might involve re-authenticating briefly.
+        // *** Let's stick to the pattern of requiring the user object from a current session ***
+        const currentUser = auth.currentUser;
+        if (!currentUser || currentUser.email !== emailToVerify) {
+            // Throw error as we cannot reliably send verification without a confirmed user object
+             throw new Error("Cannot confirm user for verification resend. Please try logging in again.");
         }
 
-        // If we have a matching currentUser (unlikely if login failed, but check anyway)
-        await sendEmailVerification(currentUser, actionCodeSettings);
+        await sendEmailVerification(currentUser, actionCodeSettings); // Use confirmed currentUser
+
         setVerificationError("Verification email sent again. Please check your inbox (and spam folder).");
         toast({
             title: "Verification Email Resent",
@@ -193,15 +206,16 @@ export default function LoginPage() {
        let resendError = "Could not resend verification email. Please try again later.";
        if (err.code === 'auth/too-many-requests') {
           resendError = "Too many requests to resend verification email. Please wait a while before trying again.";
-       } else if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
+       } else if (err.code?.includes('api-key-not-valid')) {
           resendError = "Invalid Firebase configuration preventing email resend. Check .env.local and restart server.";
           console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
        } else if (err.code === 'auth/user-token-expired' || err.code === 'auth/invalid-user-token') {
           resendError = "Your session seems to have expired. Please try logging in again.";
+       } else if (err.message?.includes("confirm user")) {
+           // Catch the custom error thrown above
+           resendError = err.message;
        } else {
-           // Fallback for other errors - maybe user doesn't exist for this email
-           // Avoid confirming existence for security.
-           resendError = "Could not resend verification email. Please ensure the email address is correct and try again.";
+           resendError = "Could not resend verification email. Ensure the email is correct and try logging in first.";
        }
        setError(resendError);
        setVerificationError(null); // Clear specific verification message
@@ -209,7 +223,7 @@ export default function LoginPage() {
         title: "Resend Failed",
         description: resendError,
         variant: "destructive",
-         duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000
+         duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000
       });
     } finally {
       setResendingVerification(false);

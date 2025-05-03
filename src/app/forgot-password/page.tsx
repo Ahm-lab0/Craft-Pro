@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { auth } from '@/lib/firebase/config'; // Import potentially undefined auth
+// Import auth instance AND the initialization check function
+import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,21 +26,21 @@ export default function ForgotPasswordPage() {
     setError(null);
     setSuccess(null);
 
-    // --- Firebase Auth Check ---
-    if (!auth) {
-        const configError = "Firebase Auth is not initialized. Check .env.local and restart your server. See README.";
-        console.error("Firebase Auth is not initialized. Critical configuration error.");
+    // --- Firebase Initialization Check ---
+    if (!isFirebaseInitialized() || !auth) { // Check if initialized AND auth is defined
+        const configError = "Firebase is not configured correctly. Cannot send reset email. Check .env.local and restart server. See README.";
+        console.error("Forgot Password Error:", configError);
         setError(configError);
         toast({
             title: "Configuration Error",
-            description: "Firebase Auth service is unavailable. Check console & README.",
+            description: "Password reset service unavailable. Check console & README.",
             variant: "destructive",
-            duration: 10000,
+            duration: 15000,
         });
         setLoading(false);
         return;
     }
-    // --- End Firebase Auth Check ---
+    // --- End Firebase Initialization Check ---
 
     try {
       await sendPasswordResetEmail(auth, email);
@@ -57,9 +58,9 @@ export default function ForgotPasswordPage() {
       console.error("Password reset error:", err);
       let errorMessage = "Failed to send password reset email. Please try again.";
       // **Handle the specific API key error with detailed instructions**
-      if (err.code === 'auth/invalid-api-key' || (err.message && err.message.includes('auth/api-key-not-valid'))) {
-        errorMessage = "Firebase Configuration Error: Invalid API Key. Check '.env.local', ensure 'NEXT_PUBLIC_FIREBASE_API_KEY' is correct, and RESTART your server. See README.";
-        console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted.");
+      if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
+        errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (stop and run 'pnpm dev' again). See README troubleshooting.";
+        console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted after changes.");
       } else if (err.code === 'auth/invalid-email') {
         errorMessage = "Please enter a valid email address.";
       } else if (err.code === 'auth/user-not-found') {
@@ -81,11 +82,12 @@ export default function ForgotPasswordPage() {
           title: "Password Reset Failed",
           description: errorMessage,
           variant: "destructive",
-           duration: err.code === 'auth/invalid-api-key' ? 15000 : 5000
+           duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
        // Loading is set to false unless handled by the user-not-found case which returns early
-       if (error || !success) { // Ensure loading stops if there was an error or if success wasn't set (shouldn't happen due to above logic, but safe)
+       // Only set loading to false here if we didn't exit early
+       if (error !== null || success === null) { // Check if error occurred or success was not set
             setLoading(false);
        }
     }

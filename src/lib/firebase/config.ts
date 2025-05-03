@@ -1,8 +1,7 @@
 
 import { initializeApp, getApps, getApp, type FirebaseOptions, type FirebaseApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-// Import Firestore instance type and functions - REMOVED direct initialization here
-import { getFirestore, initializeFirestore, enableIndexedDbPersistence } from "firebase/firestore";
+import { getAuth, initializeAuth, browserLocalPersistence, browserSessionPersistence } from "firebase/auth"; // Added initializeAuth and persistence types
+import { getFirestore, initializeFirestore, enableIndexedDbPersistence, type Firestore } from "firebase/firestore"; // Added Firestore type
 import { getFunctions } from "firebase/functions";
 
 // --- IMPORTANT ---
@@ -24,31 +23,41 @@ const firebaseConfig: FirebaseOptions = {
   // measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID // Optional
 };
 
-// --- START DEBUG LOGGING ---
+// --- START DEBUG LOGGING & VALIDATION ---
 console.log("Loaded Firebase Config:");
-console.log("  apiKey:", firebaseConfig.apiKey ? '***' : 'MISSING!'); // Hide key value
-console.log("  authDomain:", firebaseConfig.authDomain);
-console.log("  projectId:", firebaseConfig.projectId);
-console.log("  storageBucket:", firebaseConfig.storageBucket);
-console.log("  messagingSenderId:", firebaseConfig.messagingSenderId);
-console.log("  appId:", firebaseConfig.appId);
-// --- END DEBUG LOGGING ---
+// Explicitly check and log API Key status
+if (firebaseConfig.apiKey && firebaseConfig.apiKey.length > 5) { // Basic length check
+     console.log("  apiKey: FOUND and looks plausible (length > 5)");
+} else {
+     console.error("  apiKey: --- !!! MISSING or INVALID in environment variables !!! ---");
+     console.error("  Check NEXT_PUBLIC_FIREBASE_API_KEY in .env.local and RESTART server.");
+}
+console.log("  authDomain:", firebaseConfig.authDomain || 'MISSING!');
+console.log("  projectId:", firebaseConfig.projectId || 'MISSING!');
+console.log("  storageBucket:", firebaseConfig.storageBucket || 'MISSING!');
+console.log("  messagingSenderId:", firebaseConfig.messagingSenderId || 'MISSING!');
+console.log("  appId:", firebaseConfig.appId || 'MISSING!');
+// --- END DEBUG LOGGING & VALIDATION ---
 
 // Check if essential Firebase config variables are present during initialization.
 let firebaseInitializationError = false;
 const missingVars: string[] = [];
 
+// **CRITICAL CHECK for API KEY**
 if (!firebaseConfig.apiKey) missingVars.push("NEXT_PUBLIC_FIREBASE_API_KEY");
 if (!firebaseConfig.authDomain) missingVars.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
 if (!firebaseConfig.projectId) missingVars.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-// Add checks for other *required* variables if necessary
+// Add checks for other *required* variables if necessary (appId might be crucial too)
+if (!firebaseConfig.appId) missingVars.push("NEXT_PUBLIC_FIREBASE_APP_ID");
+
 
 if (missingVars.length > 0) {
     firebaseInitializationError = true;
-    console.error("CRITICAL Firebase Config Error: The following environment variables are missing or invalid:");
+    console.error("⛔ CRITICAL Firebase Config Error: The following environment variables are missing or invalid:");
     missingVars.forEach(v => console.error(`  - ${v}`));
-    console.error("Please ensure they are correctly set in your .env.local file (for local dev) or environment variables (for production) and RESTART your server.");
-    console.error("See the README.md > Set Up Environment Variables section for details.");
+    console.error("   Please ensure they are correctly set in your .env.local file (for local dev)");
+    console.error("   or environment variables (for production) and RESTART your development server.");
+    console.error("   See the README.md > Set Up Environment Variables section for details.");
 }
 
 // Initialize Firebase App
@@ -57,26 +66,26 @@ try {
     if (!firebaseInitializationError) {
         // Use getApp() if already initialized to prevent errors during Next.js hot-reloading
         app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-        console.log("Firebase App Initialized Successfully.");
+        console.log("✅ Firebase App Initialized Successfully.");
     } else {
         app = undefined;
-        console.warn("Firebase App Initialization SKIPPED due to missing/invalid configuration.");
+        console.warn("⚠️ Firebase App Initialization SKIPPED due to missing/invalid configuration.");
     }
 } catch (error: any) {
     firebaseInitializationError = true;
     app = undefined;
-    console.error(`Firebase Initialization Failed! Error: ${error.message || error}`);
+    console.error(`⛔ Firebase Initialization Failed! Error: ${error.message || error}`);
     // Log the specific error code if available (helpful for API key issues)
     if (error.code) {
-        console.error(`Firebase Error Code: ${error.code}`);
+        console.error(`   Firebase Error Code: ${error.code}`);
     }
-    console.error("Double-check your Firebase config values in .env.local / environment variables and restart.");
+    console.error("   Double-check your Firebase config values in .env.local / environment variables and restart.");
 }
 
 
 // Initialize services only if the app was successfully initialized
 let auth: ReturnType<typeof getAuth> | undefined;
-let db: ReturnType<typeof getFirestore> | undefined; // Initialize as undefined
+let db: Firestore | undefined; // Use Firestore type explicitly
 let functions: ReturnType<typeof getFunctions> | undefined;
 
 // Store the promise for Firestore persistence initialization
@@ -84,38 +93,53 @@ let firestorePersistencePromise: Promise<void> | null = null;
 
 if (app && !firebaseInitializationError) {
     try {
-        auth = getAuth(app);
+        // Explicitly initialize Auth with persistence setting (defaulting to 'local')
+        // This ensures persistence is considered during Auth object creation
+        auth = initializeAuth(app, {
+             persistence: typeof window !== 'undefined' ? [browserLocalPersistence, browserSessionPersistence] : undefined
+             // Note: Default persistence is 'local' if multiple are provided and supported.
+             // 'none' could be used server-side if auth operations were needed there via client SDK (uncommon)
+        });
+        console.log("✅ Firebase Auth Initialized.");
+
         functions = getFunctions(app); // Functions can be initialized synchronously
-        // Get Firestore instance - Persistence is enabled separately
+        console.log("✅ Firebase Functions Initialized.");
+
+        // Get Firestore instance - Persistence is enabled separately below
         db = getFirestore(app);
+        console.log("✅ Firebase Firestore Initialized (Persistence pending).");
+
 
         // Enable offline persistence with specific error handling (if running in browser)
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && db) { // Check if db is initialized
             firestorePersistencePromise = enableIndexedDbPersistence(db)
                 .then(() => {
-                    console.log("Firestore offline persistence enabled successfully.");
+                    console.log("✅ Firestore offline persistence enabled successfully.");
                 })
                 .catch((err) => {
                     if (err.code === 'failed-precondition') {
                         // Multiple tabs open, persistence can only be enabled in one tab at a time.
-                        console.warn("Firestore persistence failed: Multiple tabs open. Persistence might be enabled in another tab.");
+                        console.warn("⚠️ Firestore persistence failed: Multiple tabs open. Persistence might be enabled in another tab.");
                     } else if (err.code === 'unimplemented') {
                         // The current browser does not support all of the features required to enable persistence.
-                        console.warn("Firestore persistence failed: Browser does not support offline persistence.");
+                        console.warn("⚠️ Firestore persistence failed: Browser does not support offline persistence.");
                     } else {
-                        console.error("Firestore persistence error:", err);
+                        console.error("⛔ Firestore persistence error:", err);
                     }
                     // db will still be available, but offline persistence might not be active
                 });
-        } else {
+        } else if (!db) {
+             console.error("⛔ Cannot enable Firestore persistence: Firestore instance (db) is not available.");
+        }
+         else {
             console.log("Skipping Firestore persistence initialization (not in browser environment).");
         }
 
-        console.log("Firebase Auth, Firestore, and Functions services obtained.");
+        console.log("Firebase services obtained.");
 
     } catch (error: any) { // Catch synchronous errors from getAuth/getFunctions/getFirestore
-        firebaseInitializationError = true;
-        console.error("Firebase Service Initialization Failed (Auth/Functions/Firestore)! Error:", error.message || error);
+        firebaseInitializationError = true; // Mark as error even if app init succeeded but service failed
+        console.error("⛔ Firebase Service Initialization Failed (Auth/Functions/Firestore)! Error:", error.message || error);
         auth = undefined;
         db = undefined;
         functions = undefined;
@@ -126,11 +150,18 @@ if (app && !firebaseInitializationError) {
     db = undefined;
     functions = undefined;
     if (!firebaseInitializationError) { // Only warn if skipped, error was already logged if failed
-        console.warn("Firebase app was not initialized or failed. Services (Auth, Firestore, Functions) will be unavailable.");
+        console.warn("⚠️ Firebase app was not initialized or failed. Services (Auth, Firestore, Functions) will be unavailable.");
+    } else {
+        // Error already logged during app init attempt
+        console.error("⛔ Firebase services (Auth, Firestore, Functions) are unavailable due to initialization failure.");
     }
 }
 
 // Export the initialized services (db might still be initializing persistence)
-// Components using 'db' should be aware it might not have persistence fully enabled immediately,
-// but the instance itself should be available if app init succeeded.
+// Components using these MUST check if they are defined before using them.
 export { app, auth, db, functions, firestorePersistencePromise };
+
+// Add a check function to be used in components
+export function isFirebaseInitialized(): boolean {
+    return !!app && !!auth && !!db && !firebaseInitializationError;
+}
