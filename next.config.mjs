@@ -1,7 +1,6 @@
 
 // next.config.mjs
-import pkg from '@ducanh2912/next-pwa'; // Use import for ESM
-const { default: withPWA } = pkg;
+import withPWA from '@ducanh2912/next-pwa';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -11,8 +10,7 @@ const nextConfig = {
     tsconfigPath: './tsconfig.json'
   },
   experimental: {
-    typedRoutes: true,
-    serverActions: true
+    serverActions: false
   }
 };
 

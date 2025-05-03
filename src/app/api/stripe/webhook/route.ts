@@ -2,6 +2,7 @@
 // src/app/api/stripe/webhook/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
+import { buffer } from 'micro';
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Import admin app initializer
 import { getFirestore } from 'firebase-admin/firestore'; // Import admin Firestore
 
@@ -39,23 +40,25 @@ export async function POST(req: NextRequest) {
         return new NextResponse('Webhook Error: Configuration error', { status: 500 });
     }
 
-    const sig = req.headers.get('stripe-signature');
+
+    const buf = await buffer(req);
+    const sig = req.headers.get('stripe-signature') as string;
     let event: Stripe.Event;
 
     try {
-        // Read the raw body text
-        const reqText = await req.text();
 
-        if (!sig) {
-             console.error("Webhook error: Missing stripe-signature header");
-             return new NextResponse('Webhook Error: Missing signature', { status: 400 });
-        }
-
-        // Construct the event using the raw body text and signature
-        event = stripe.webhooks.constructEvent(reqText, sig, webhookSecret);
+        event = stripe.webhooks.constructEvent(buf, sig, webhookSecret);
         console.log(`Webhook received: ${event.type}`);
 
     } catch (err: any) {
+      if (err.code === 'ERR_BUFFER_TOO_LARGE') {
+        console.error('Webhook error: Request body too large');
+        return new NextResponse('Webhook Error: Request body too large', { status: 413 });
+      }
+      if (!sig) {
+        console.error("Webhook error: Missing stripe-signature header");
+        return new NextResponse('Webhook Error: Missing signature', { status: 400 });
+      }
         console.error(`Webhook signature verification failed: ${err.message}`);
         return new NextResponse(`Webhook Error: ${err.message}`, { status: 400 });
     }
