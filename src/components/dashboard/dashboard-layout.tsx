@@ -30,6 +30,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import LanguageSwitcher from "@/components/language-switcher"; // Import LanguageSwitcher
 import { useTranslation } from 'react-i18next'; // Import useTranslation hook
 import { OfflineStatus } from "@/components/OfflineStatus"; // Import OfflineStatus
+import { NotificationCenter } from "@/components/notifications"; // Import NotificationCenter
 
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -141,26 +142,16 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   }
 
 
-  // --- Handle Unauthenticated User (Display Login Prompt) ---
+  // --- Handle Unauthenticated User (Redirect managed by AuthProvider now) ---
+  // No explicit check needed here if AuthProvider handles redirection correctly
   if (!user) {
+     // AuthProvider should ideally handle this redirect or state.
+     // If needed, add a minimal placeholder or loading state here.
      return (
-        <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
-            <Card className="w-full max-w-md text-center shadow-lg">
-                 <CardHeader>
-                    <CardTitle className="flex justify-center items-center text-2xl font-bold text-primary">
-                         <ShieldAlert className="mr-2 h-6 w-6 text-destructive" /> {t('accessDenied')}
-                     </CardTitle>
-                     <CardDescription>{t('loginPrompt', 'Please log in to access the dashboard.')}</CardDescription>
-                 </CardHeader>
-                 <CardContent>
-                     <Button asChild>
-                        <Link href="/login">
-                           <LogOut className="mr-2 h-4 w-4" /> {t('loginButton', 'Go to Login')}
-                        </Link>
-                     </Button>
-                 </CardContent>
-            </Card>
-             <OfflineStatus /> {/* Show status */}
+        <div className="flex items-center justify-center min-h-screen bg-secondary">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="ml-3 text-muted-foreground">Authenticating...</p>
+             <OfflineStatus />
         </div>
      );
   }
@@ -330,8 +321,12 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                <span className="text-sm font-medium truncate">{user?.email}</span>
              </div>
            </div>
+           {/* Place Notification Center Here */}
+            <div className="group-data-[collapsible=icon]:hidden w-full px-1 mt-2">
+                <NotificationCenter />
+            </div>
            {/* Language Switcher inside the footer */}
-           <div className="group-data-[collapsible=icon]:hidden w-full px-2"> {/* Added padding */}
+           <div className="group-data-[collapsible=icon]:hidden w-full px-2 mt-2"> {/* Added padding */}
              <LanguageSwitcher />
            </div>
            {/* Legal Links */}
