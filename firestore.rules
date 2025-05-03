@@ -1,127 +1,156 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Existing rules...
-
-    // Rule for user-specific estimates
-    match /users/{userId}/estimates/{estimateId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // Helper function to check if user has a specific role
+    function hasRole(role) {
+      return request.auth != null && request.auth.token.role == role;
     }
 
-    // Rule for user-specific reports
-    match /users/{userId}/reports/{reportId} {
+    // Helper function to check if user has one of the allowed roles
+    function hasAnyRole(roles) {
+      return request.auth != null && request.auth.token.role in roles;
+    }
+
+    // User profile data
+    match /users/{userId} {
+      // Allow users to read their own profile
+      // Allow users to update their own profile (e.g., display name, but NOT role via client)
       allow read: if request.auth != null && request.auth.uid == userId;
-      // Allow Cloud Functions (admin) or user to write
-      allow write: if request.auth != null && (request.auth.uid == userId || request.auth.token.admin == true);
-    }
+      allow update: if request.auth != null && request.auth.uid == userId
+                      // Prevent client from directly changing the 'role' field
+                      && !(request.resource.data.role is string && request.resource.data.role != resource.data.role);
+      // Disallow client-side creation/deletion of user docs directly
+      allow create, delete: if false;
 
-    // Rule for user-specific settings
-    match /users/{userId}/settings {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
+      // Settings subcollection
+      match /settings/{docId} { // Allow settings document(s)
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
 
-    // Rule for estimate templates
-    match /users/{userId}/estimateTemplates/{templateId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
+      // Payment Info subcollection
+      match /payment_info/{infoId} {
+         allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
 
-     // Rule for client management
-     match /users/{userId}/clients/{clientId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId
-        && request.auth.token.email_verified == true;
-    }
-
-     // Rule for estimate voice notes
-     match /users/{userId}/estimates/{estimateId}/voiceNotes/{noteId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId // Check user owns the estimate path
-        // Allow write if user is authenticated (implicitly checks request.auth != null)
-        // Allow read if user owns the estimate path
-        // Refined: Assuming note data has userId field
-        // allow read, write: if request.auth != null && request.auth.uid == resource.data.userId;
-        // For simplicity, let's stick to path ownership for now
-        && request.auth.token.email_verified == true;
-    }
-
-
-    // Public access rule for estimates via token - GET only for specific read
-    match /estimates/{estimateId} {
-      // Allow public read if the correct token is provided in the query (less secure, better handled by Cloud Function)
-      // allow get: if request.query.publicToken == resource.data.publicToken;
-
-      // Allow anonymous update ONLY for clientApproval via a specific mechanism (e.g., Cloud Function or secured Server Action)
-      // This rule is potentially too broad for direct client updates.
-      // A more secure approach involves a Cloud Function/Server Action validating the token.
-      // allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval']);
-      // Temporarily removing direct public update rule for security. Use Server Action.
-
-      // Allow read access by the owner
-      allow read: if request.auth != null && request.auth.uid == resource.data.userId;
-      // Allow Cloud Function access (assuming no auth context for function) - BE CAREFUL WITH THIS
-      // allow read: if request.auth == null; // Allow Cloud Function access - Re-evaluate if needed
-    }
-
-    // Rule for project documents
-    match /projects/{projectId} {
-       // Allow read/write if user is authenticated and the userId field in the document matches the request uid
-      allow read, write: if request.auth != null
-        && resource.data.userId == request.auth.uid;
-
-      // Rule for tasks subcollection within a project
-      match /tasks/{taskId} {
-         // Allow read/write if user is authenticated and owns the parent project
+       // Client subcollection
+       match /clients/{clientId} {
         allow read, write: if request.auth != null
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
-      }
-       // Rule for milestones subcollection within a project
-      match /milestones/{milestoneId} {
-         allow read, write: if request.auth != null
-             && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
-      }
+          && request.auth.uid == userId
+          && request.auth.token.email_verified == true;
+       }
+
+        // Estimate Templates subcollection
+        match /estimateTemplates/{templateId} {
+           allow read, write: if request.auth != null && request.auth.uid == userId;
+        }
     }
 
-     // Rule for material cache (readable by users, writable only by admin/function)
-     match /materialCache/{docId} { // Changed from {material} to {docId} as it might be country code etc.
+    // Estimates collection group (adjust path if estimates are not under users)
+    match /{path=**}/estimates/{estimateId} {
+       // Authenticated users can read if they own it (check assumes standard path)
+       // Public read via token
+      allow get: if (request.auth != null && request.auth.uid == path[1]) // path[1] should be userId in users/{userId}/estimates
+                 || (request.query.publicToken == resource.data.publicToken);
+
+      // Authenticated contractors can create/update their own estimates
+      allow create, update: if request.auth != null && request.auth.uid == request.resource.data.userId
+                           && hasRole('contractor') // Check role from custom claim
+                           && request.auth.token.email_verified == true; // Ensure email verified
+
+      // Public update via token for client approval
+      // Only allow updating the clientApproval field
+      allow update: if request.query.publicToken == resource.data.publicToken
+                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientApproval', 'status']); // Only allow changes to clientApproval and status
+
+      // Admins can delete estimates
+      allow delete: if hasRole('admin');
+    }
+
+
+     // Projects collection (assuming top-level)
+     match /projects/{projectId} {
+        // Authenticated users can read projects associated with them
+        allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+        // Contractors or Admins can create/update/delete projects associated with them
+        allow write: if request.auth != null && resource.data.userId == request.auth.uid
+                       && hasAnyRole(['contractor', 'admin']);
+
+        // Tasks subcollection within projects
+        match /tasks/{taskId} {
+             // Users associated with the project can read/write tasks
+             allow read, write: if request.auth != null
+               && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+        }
+         // Milestones subcollection within projects
+         match /milestones/{milestoneId} {
+             allow read, write: if request.auth != null
+               && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+         }
+     }
+
+     // Material Cache
+     match /materialCache/{country} {
+      // Allow authenticated users to read cached materials
       allow read: if request.auth != null;
-      // Allow write if request comes from an admin user (custom claim) OR a trusted server process (no auth)
-      allow write: if (request.auth != null && request.auth.token.admin == true) || request.auth == null;
-    }
+      // Only allow admins (or server/functions) to write to the cache
+      // Use `allow write: if false;` if only backend functions should write
+      allow write: if hasRole('admin');
+     }
 
-    // Rule for User documents (restrictive: only owner can read/update)
-     match /users/{userId} {
-        allow read, update: if request.auth != null && request.auth.uid == userId;
-        // Prevent general creation/deletion from client - handle via signup/functions
-        allow create, delete: if false;
-    }
-
-    // Rule for Stripe error logs (readable by admin, writable by authenticated users/functions)
+     // Error Logs
      match /errorLogs/{logId} {
-       allow read: if request.auth != null && request.auth.token.admin == true;
-       // Allow writes from authenticated users (client-side potential logging) or server processes (no auth)
-       allow write: if request.auth != null || request.auth == null;
-    }
+        // Only allow admins to read error logs
+        allow read: if hasRole('admin');
+        // Allow any authenticated user (or backend function) to write errors
+        // Use `request.auth != null` if client-side logging is intended, otherwise use `if false;` and log server-side
+        allow write: if request.auth != null;
+     }
 
-     // Rule for activity logs (readable by admin, writable by authenticated users/functions)
+      // Activity Logs (assuming server-side logging)
      match /activityLogs/{logId} {
-       allow read: if request.auth != null && request.auth.token.admin == true;
-       // Allow writes from authenticated users (client-side potential logging) or server processes (no auth)
-       allow write: if request.auth != null || request.auth == null;
-    }
+        allow read: if hasRole('admin'); // Only admins can read activity
+        allow write: if false; // Only backend should write activity logs
+     }
 
-    // --- NEW RULE for Notifications ---
-    // Assumes notifications are stored at the root level `/notifications/{notificationId}`
-    // And each notification document has a `userId` field indicating the recipient.
-    match /notifications/{notificationId} {
-      // Allow the recipient user to read and update (e.g., mark as read)
-      allow read, update: if request.auth != null && request.auth.uid == resource.data.userId;
-      // Allow creation only by authenticated server processes (e.g., Cloud Functions)
-      // This prevents clients from creating arbitrary notifications.
-      allow create: if request.auth == null; // Only allow server-side creation
-      // Deny client deletion
-      allow delete: if false;
+      // Voice Logs
+     match /voiceLogs/{logId} {
+        // Only allow admins to read voice logs (due to privacy sensitivity)
+        allow read: if hasRole('admin');
+        // Only allow the owning user OR backend functions to create logs
+        // Writing should ideally be done server-side via the flow.
+        allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+        // Disallow client-side updates/deletes
+        allow update, delete: if false;
+     }
+
+     // Notifications
+     match /notifications/{notificationId} {
+        // Allow user to read/update (e.g., mark as read) their own notifications
+        allow read, update: if request.auth != null && resource.data.userId == request.auth.uid;
+        // Only allow backend functions to create notifications
+        allow create: if false; // Should be created server-side (e.g., by scheduled functions)
+        allow delete: if false; // Disallow client delete
+     }
+
+     // Invoices (Assuming top-level collection)
+      match /invoices/{invoiceId} {
+          // Allow users to read invoices associated with them
+          allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+          // Allow contractors/admins to write invoices associated with them
+          allow write: if request.auth != null && resource.data.userId == request.auth.uid
+                         && hasAnyRole(['contractor', 'admin']);
+      }
+
+    // --- Collection Group Rules ---
+    // Ensure rules cover collection group queries if used by the application or functions
+
+    // Example: Allow reading estimates collection group if admin (for reports?)
+    match /{path=**}/estimates/{estimateId} {
+       allow read: if hasRole('admin'); // Be careful, allows reading ALL estimates if admin
     }
 
   }
 }
+    
