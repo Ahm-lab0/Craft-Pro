@@ -2,7 +2,7 @@
 // lib/firebase/config.ts
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
+import { getFirestore, enableIndexedDbPersistence } from "firebase/firestore"; // Updated import for persistence
 import { getFunctions } from "firebase/functions";
 import { type FirebaseOptions } from "firebase/app";
 
@@ -31,11 +31,14 @@ const missingVars: string[] = [];
 console.log("--- Firebase Client Config Check ---");
 requiredVars.forEach(varName => {
   const value = process.env[varName];
-  if (!value || value.startsWith('YOUR_') || value.length < 5) { // Basic check for missing or placeholder
+  const isMissing = !value || value.startsWith('YOUR_') || value.length < 5; // Basic check
+  console.log(`  ${varName}: ${isMissing ? '--- !!! MISSING, INVALID, OR PLACEHOLDER !!! ---' : 'FOUND'}`);
+  if (isMissing) {
     missingVars.push(varName);
-    console.error(`  ${varName}: --- !!! MISSING, INVALID, OR A PLACEHOLDER !!! ---`);
-  } else {
-      console.log(`  ${varName}: FOUND`);
+     // More specific error for the critical API key
+    if (varName === 'NEXT_PUBLIC_FIREBASE_API_KEY') {
+         console.error("  >>> CRITICAL: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in '.env.local' (project root) is correct and you've RESTARTED the Next.js server (pnpm dev). <<<");
+    }
   }
 });
 // Log optional vars if present
@@ -46,10 +49,10 @@ console.log("  NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID:", process.env.NEXT_PUBLIC_FI
 if (missingVars.length > 0) {
     firebaseInitializationError = true;
     console.error("⛔ CRITICAL Firebase Config Error: The following required environment variables are missing, invalid, or placeholders:");
-    missingVars.forEach(v => console.error(`  - ${v}`));
+    missingVars.forEach(v => console.error(`  - ${v}`)); // Log each missing variable name
     console.error("   Please ensure they are correctly set in your .env.local file (project root)");
     console.error("   or environment variables (for production) and RESTART your development server.");
-    console.error("   Refer to the README.md for detailed setup instructions.");
+    console.error("   See the README.md > Set Up Environment Variables section for details."); // Added pointer to README
 } else {
     console.log("✅ Firebase Client Config: All required variables appear to be present.");
 }
