@@ -5,14 +5,35 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'; // Import Alert
 import { AlertCircle, ArrowUp, ArrowDown, Activity, TrendingUp, List } from 'lucide-react'; // Import icons
+import { ProjectProfitabilityChart } from '@/components/ProjectProfitabilityChart'; // Import the new chart component
 
 // Assuming reactfire setup provides Firestore functionality
 // NOTE: This requires 'reactfire' package and Firebase initialization (which was problematic before).
 // Replacing with standard useEffect and Firestore SDK for now.
 import { useState, useEffect } from 'react';
 import { db, auth } from '@/lib/firebase/config'; // Use standard client SDK
-import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, where, orderBy, getDocs, DocumentData } from 'firebase/firestore'; // Import DocumentData
 import { useAuthContext } from '@/contexts/auth-context'; // Use auth context
+
+// Define types for fetched data (adjust based on your actual data structure)
+interface EstimateData extends DocumentData {
+    id: string;
+    status?: string;
+    total?: number;
+    createdAt?: any; // Adjust type based on Firestore Timestamp or Date
+    description?: string;
+    clientName?: string;
+}
+
+interface ProjectData extends DocumentData {
+    id: string;
+    status?: string;
+    createdAt?: any; // Adjust type based on Firestore Timestamp or Date
+    name?: string;
+    estimateTotal?: number; // Add fields needed for profitability chart
+    actualCost?: number;
+}
+
 
 // Placeholder components for Metrics and Charts
 const MetricCard = ({ title, value, trend }: { title: string; value: number | string; trend: string }) => (
@@ -31,29 +52,13 @@ const MetricCard = ({ title, value, trend }: { title: string; value: number | st
   </Card>
 );
 
-const ProjectProfitabilityChart = ({ projects }: { projects: any[] | undefined }) => (
-  <Card>
-    <CardHeader>
-      <CardTitle className="text-lg font-semibold flex items-center">
-         <TrendingUp className="mr-2 h-5 w-5 text-primary" /> Project Profitability Trends
-      </CardTitle>
-      <CardDescription>Visual representation of project profitability over time.</CardDescription>
-    </CardHeader>
-    <CardContent>
-      <div className="h-60 w-full bg-muted rounded-md flex items-center justify-center text-muted-foreground italic">
-        (Profitability Chart Placeholder - requires charting library integration)
-      </div>
-      {/* Placeholder message if no projects */}
-      {!projects || projects.length === 0 && <p className="text-sm text-center text-muted-foreground mt-4">No project data available for chart.</p>}
-    </CardContent>
-  </Card>
-);
+// ProjectProfitabilityChart component is now imported
 
 
 export default function DashboardPage() { // Renamed component
    const { user, loading: authLoading } = useAuthContext(); // Get user context
-   const [estimates, setEstimates] = useState<any[] | undefined>(undefined);
-   const [projects, setProjects] = useState<any[] | undefined>(undefined);
+   const [estimates, setEstimates] = useState<EstimateData[] | undefined>(undefined); // Use defined type
+   const [projects, setProjects] = useState<ProjectData[] | undefined>(undefined); // Use defined type
    const [loadingData, setLoadingData] = useState(true);
    const [error, setError] = useState<string | null>(null);
 
@@ -76,7 +81,7 @@ export default function DashboardPage() { // Renamed component
                orderBy('createdAt', 'desc')
             );
             const estimatesSnapshot = await getDocs(estimatesQuery);
-            const fetchedEstimates = estimatesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const fetchedEstimates: EstimateData[] = estimatesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as EstimateData));
             setEstimates(fetchedEstimates);
 
             // Fetch projects
@@ -86,7 +91,7 @@ export default function DashboardPage() { // Renamed component
                orderBy('createdAt', 'desc')
             );
             const projectsSnapshot = await getDocs(projectsQuery);
-            const fetchedProjects = projectsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const fetchedProjects: ProjectData[] = projectsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProjectData));
             setProjects(fetchedProjects);
 
          } catch (err: any) {
@@ -160,6 +165,7 @@ export default function DashboardPage() { // Renamed component
         />
       </div>
 
+      {/* Render the ProjectProfitabilityChart component */}
       <ProjectProfitabilityChart projects={projects} />
 
       <Card>
