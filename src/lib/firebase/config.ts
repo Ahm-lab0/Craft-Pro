@@ -1,8 +1,7 @@
-
 // lib/firebase/config.ts
-import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
+import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore, enableIndexedDbPersistence } from "firebase/firestore"; // Updated import for persistence
+import { getFirestore, initializeFirestore, enableIndexedDbPersistence } from "firebase/firestore"; // Updated import for persistence
 import { getFunctions } from "firebase/functions";
 import { type FirebaseOptions } from "firebase/app";
 
@@ -32,24 +31,31 @@ console.log("--- Firebase Client Config Check ---");
 requiredVars.forEach(varName => {
   const value = process.env[varName];
   const isMissing = !value || value.startsWith('YOUR_') || value.length < 5; // Basic check
-  console.log(`  ${varName}: ${isMissing ? '--- !!! MISSING, INVALID, OR PLACEHOLDER !!! ---' : 'FOUND'}`);
-  if (isMissing) {
-    missingVars.push(varName);
-     // More specific error for the critical API key
-    if (varName === 'NEXT_PUBLIC_FIREBASE_API_KEY') {
+  // Log found status conditionally
+  if (varName === 'NEXT_PUBLIC_FIREBASE_API_KEY') {
+     // More specific check for API key format (basic)
+     const plausibleApiKey = value && value.length > 10 && !value.includes(' ') && !value.startsWith('YOUR_');
+     if (plausibleApiKey) {
+         console.log("  apiKey: FOUND and looks plausible");
+     } else {
+         console.error("  apiKey: --- !!! MISSING, INVALID, OR A PLACEHOLDER in environment variables !!! ---");
          console.error("  >>> CRITICAL: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in '.env.local' (project root) is correct and you've RESTARTED the Next.js server (pnpm dev). <<<");
-    }
+     }
+     if (isMissing || !plausibleApiKey) missingVars.push(varName);
+  } else {
+     console.log(`  ${varName.replace('NEXT_PUBLIC_FIREBASE_', '').toLowerCase()}:`, isMissing ? `--- !!! MISSING, INVALID, OR PLACEHOLDER !!! ---` : 'FOUND');
+     if (isMissing) missingVars.push(varName);
   }
 });
 // Log optional vars if present
-console.log("  NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:", process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'MISSING (Optional)');
-console.log("  NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:", process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || 'MISSING (Optional)');
-console.log("  NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID:", process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || 'MISSING (Optional)');
+console.log("  storageBucket:", firebaseConfig.storageBucket || 'MISSING (Optional)');
+console.log("  messagingSenderId:", firebaseConfig.messagingSenderId || 'MISSING (Optional)');
+console.log("  measurementId:", firebaseConfig.measurementId || 'MISSING (Optional)');
 
 if (missingVars.length > 0) {
     firebaseInitializationError = true;
-    console.error("⛔ CRITICAL Firebase Config Error: The following required environment variables are missing, invalid, or placeholders:");
-    missingVars.forEach(v => console.error(`  - ${v}`)); // Log each missing variable name
+    console.error("⛔ CRITICAL Firebase Config Error: The following environment variables are missing, invalid, or placeholders:");
+    missingVars.forEach(v => console.error(`  - ${v}`));
     console.error("   Please ensure they are correctly set in your .env.local file (project root)");
     console.error("   or environment variables (for production) and RESTART your development server.");
     console.error("   See the README.md > Set Up Environment Variables section for details."); // Added pointer to README
