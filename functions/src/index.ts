@@ -111,5 +111,3 @@ export const estimateMaterialCosts = onCall({
     throw new HttpsError('internal', 'Cost estimation failed.', { originalError: error instanceof Error ? error.message : String(error) });
   }
 });
-
-    
