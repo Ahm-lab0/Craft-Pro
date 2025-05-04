@@ -23,6 +23,9 @@ jobs:
       # Add other necessary secrets here
 
     steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
       - uses: actions/checkout@v4
 
       - name: Set up pnpm
@@ -60,3 +63,8 @@ jobs:
           name: jest-performance-results # Consistent artifact name
           path: junit.xml # Default output file for jest-junit reporter
           retention-days: 7 # Optional: Keep artifacts for 7 days
+- name: Run performance tests
+  run: npm run test:perf -- --ci
+  timeout-minutes: 15
+
+    
