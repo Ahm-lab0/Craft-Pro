@@ -1,4 +1,3 @@
-
 // app/estimates/components/client-selector.tsx
 "use client";
 // Remove reactfire import

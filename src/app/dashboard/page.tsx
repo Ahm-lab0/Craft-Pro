@@ -12,7 +12,7 @@ import { ProjectProfitabilityChart } from '@/components/ProjectProfitabilityChar
 // Replacing with standard useEffect and Firestore SDK for now.
 import { useState, useEffect } from 'react';
 import { db, auth } from '@/lib/firebase/config'; // Use standard client SDK
-import { collection, query, where, orderBy, getDocs, DocumentData } from 'firebase/firestore'; // Import DocumentData
+import { collection, query, where, orderBy, getDocs, DocumentData, Timestamp } from 'firebase/firestore'; // Import DocumentData, Timestamp
 import { useAuthContext } from '@/contexts/auth-context'; // Use auth context
 
 // Define types for fetched data (adjust based on your actual data structure)
@@ -20,7 +20,7 @@ interface EstimateData extends DocumentData {
     id: string;
     status?: string;
     total?: number;
-    createdAt?: any; // Adjust type based on Firestore Timestamp or Date
+    createdAt?: Timestamp | Date; // Allow both types
     description?: string;
     clientName?: string;
 }
@@ -28,7 +28,7 @@ interface EstimateData extends DocumentData {
 interface ProjectData extends DocumentData {
     id: string;
     status?: string;
-    createdAt?: any; // Adjust type based on Firestore Timestamp or Date
+    createdAt?: Timestamp | Date; // Allow both types
     name?: string;
     estimateTotal?: number; // Add fields needed for profitability chart
     actualCost?: number;
@@ -62,6 +62,17 @@ export default function DashboardPage() { // Renamed component
    const [loadingData, setLoadingData] = useState(true);
    const [error, setError] = useState<string | null>(null);
 
+   // Helper to convert timestamp safely
+    const convertTimestamp = (timestamp: any): Date => {
+        if (!timestamp) return new Date(); // Fallback or handle differently
+        if (timestamp instanceof Date) return timestamp;
+        if (timestamp.toDate && typeof timestamp.toDate === 'function') {
+            return timestamp.toDate(); // Convert Firestore Timestamp
+        }
+        return new Date(); // Fallback for unexpected types
+    };
+
+
    useEffect(() => {
       const fetchData = async () => {
          if (!user?.uid || !db) {
@@ -81,7 +92,11 @@ export default function DashboardPage() { // Renamed component
                orderBy('createdAt', 'desc')
             );
             const estimatesSnapshot = await getDocs(estimatesQuery);
-            const fetchedEstimates: EstimateData[] = estimatesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as EstimateData));
+            const fetchedEstimates: EstimateData[] = estimatesSnapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data(),
+                createdAt: convertTimestamp(doc.data().createdAt) // Convert timestamp
+            } as EstimateData));
             setEstimates(fetchedEstimates);
 
             // Fetch projects
@@ -91,7 +106,11 @@ export default function DashboardPage() { // Renamed component
                orderBy('createdAt', 'desc')
             );
             const projectsSnapshot = await getDocs(projectsQuery);
-            const fetchedProjects: ProjectData[] = projectsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProjectData));
+            const fetchedProjects: ProjectData[] = projectsSnapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data(),
+                createdAt: convertTimestamp(doc.data().createdAt) // Convert timestamp
+             } as ProjectData));
             setProjects(fetchedProjects);
 
          } catch (err: any) {
@@ -196,7 +215,8 @@ export default function DashboardPage() { // Renamed component
                             <TableCell>Estimate</TableCell>
                             <TableCell>{item.description || item.clientName}</TableCell>
                             <TableCell>{item.status}</TableCell>
-                            <TableCell className="text-right">{(item.createdAt?.toDate ? item.createdAt.toDate() : new Date(item.createdAt)).toLocaleDateString()}</TableCell>
+                            {/* Safely call toLocaleDateString */}
+                            <TableCell className="text-right">{item.createdAt instanceof Date ? item.createdAt.toLocaleDateString() : 'Invalid Date'}</TableCell>
                             </TableRow>
                         ))}
                          {/* Example showing recent projects */}
@@ -205,7 +225,8 @@ export default function DashboardPage() { // Renamed component
                             <TableCell>Project</TableCell>
                             <TableCell>{item.name}</TableCell>
                             <TableCell>{item.status}</TableCell>
-                            <TableCell className="text-right">{(item.createdAt?.toDate ? item.createdAt.toDate() : new Date(item.createdAt)).toLocaleDateString()}</TableCell>
+                            {/* Safely call toLocaleDateString */}
+                            <TableCell className="text-right">{item.createdAt instanceof Date ? item.createdAt.toLocaleDateString() : 'Invalid Date'}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>

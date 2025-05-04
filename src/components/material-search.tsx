@@ -9,6 +9,7 @@ import { db } from '@/lib/firebase/config'; // Import db instance
 import { Skeleton } from './ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 import { AlertCircle, Search } from 'lucide-react'; // Added Search icon
+import { Timestamp } from 'firebase/firestore'; // Import Timestamp
 
 // Define a type for the material data from Firestore
 interface MaterialData {
@@ -24,7 +25,7 @@ interface MaterialData {
 export function MaterialSearch({ location }: { location: string }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [materials, setMaterials] = useState<MaterialData[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false); // Use separate loading state
   const [error, setError] = useState<string | null>(null);
 
   // --- Using direct Firestore SDK with onSnapshot for real-time updates (alternative to reactfire) ---
@@ -66,7 +67,7 @@ export function MaterialSearch({ location }: { location: string }) {
     const unsubscribe = onSnapshot(materialsQuery, (querySnapshot) => {
         const fetchedMaterials: MaterialData[] = querySnapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => ({
             id: doc.id,
-            ...(doc.data() as Omit<MaterialData, 'id'>),
+            ...(doc.data() as Omit<MaterialData, 'id'>), // Cast rest of data
         }));
         setMaterials(fetchedMaterials);
         setError(null); // Clear error on successful update

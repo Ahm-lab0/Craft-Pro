@@ -1,16 +1,16 @@
 // tests/ai-flows.perf.test.ts
 import { runFlow } from 'genkit/testing';
-import { projectReportFlow } from '../src/ai/flows/project-report.flow';
+import { projectReportFlow } from '../src/ai/flows/project-report.flow'; // Adjust path as needed
 import { performance } from 'perf_hooks'; // Import performance from perf_hooks for Node.js
+import { trackAIMetrics } from '../src/lib/monitoring'; // Import the monitoring utility
 
-// Configure performance thresholds
-const PERF_SLA = Number(process.env.PERF_SLA) || 2000; // 2s default
-const PERF_SAMPLE_SIZE = 5;
+// Configure performance thresholds from environment variables
+const PERF_SLA = Number(process.env.PERF_SLA) || 2000; // 2s default SLA
+const PERF_SAMPLE_SIZE = Number(process.env.SAMPLE_SIZE) || 5; // Default sample size
 
-// Mock external dependencies
-// Placeholder for mockFirestore - replace with your actual mock implementation
+// Mock external dependencies (e.g., Firestore)
+// Placeholder mock - replace with your actual mock implementation if needed by the flow
 const mockFirestore = (data: any = {}) => {
-    // Simple mock implementation
     const collections: Record<string, Record<string, any>> = data || {};
     return {
         collection: (collectionName: string) => ({
@@ -20,114 +20,99 @@ const mockFirestore = (data: any = {}) => {
                     return {
                         exists: !!docData,
                         data: () => docData,
-                        get: (field: string) => docData?.[field],
-                        ref: { // Mock ref structure if needed by other parts
-                             parent: {
-                                parent: { id: docData?.userId || 'test-user' } // Example path structure
-                             }
-                        }
+                        ref: { parent: { parent: { id: 'mockUserId' } } } // Simplified mock ref
                     };
                 },
-                 where: (/* field, op, value */) => ({ // Mock where chaining
-                    limit: (/* num */) => ({
-                        get: async () => ({
-                            empty: true,
-                            docs: [],
-                            size: 0
-                        })
-                    }),
-                    get: async () => ({ // Mock get after where
-                         empty: true,
-                         docs: [],
-                         size: 0
-                     })
-                 }),
-                 limit: (/* num */) => ({ // Mock limit after collection
-                     get: async () => ({
-                         empty: true,
-                         docs: [],
-                         size: 0
-                     })
-                 }),
-                 get: async () => ({ // Mock get directly on collection if needed
-                     empty: true,
-                     docs: [],
-                     size: 0
-                 })
             }),
-            collectionGroup: (/* collectionId */) => ({ // Mock collectionGroup
-                where: (/* field, op, value */) => ({
-                    where: (/* field, op, value */) => ({ // Mock double where
-                         get: async () => ({
-                              empty: true,
-                              docs: [],
-                              size: 0
-                          })
-                    }),
-                    limit: (/* num */) => ({
-                         get: async () => ({
-                             empty: true,
-                             docs: [],
-                             size: 0
-                         })
-                    }),
-                    get: async () => ({ // Mock get after where
-                         empty: true,
-                         docs: [],
-                         size: 0
-                     })
-                })
-            })
-        })
+        }),
     };
 };
 
-jest.mock('../src/lib/firebase/server', () => ({ // Mock server-side firebase config
-  db: mockFirestore({
-    projects: {
-      proj1: {
-        name: 'Test Project',
-        status: 'active',
-        budget: 150000,
-        risks: ['Material delays'],
-        userId: 'test-user-id' // Ensure userId is present if needed by flows
-      }
-    }
-  })
+jest.mock('@/lib/firebase/server', () => ({ // Adjust path as needed
+    getFirebaseAdminApp: jest.fn(() => ({
+        firestore: () => mockFirestore({
+            projects: {
+                proj1: { name: 'Test Project', status: 'active', userId: 'mockUserId' } // Ensure necessary fields
+            }
+        })
+    }))
 }));
+
 
 // Warmup function to account for cold starts
 const warmupFlow = async () => {
-  await runFlow(projectReportFlow, { projectId: 'proj1' }); // Pass projectId in object
+  try {
+      console.log("Warming up flow...");
+      await runFlow(projectReportFlow, { projectId: 'proj1' }); // Pass input object
+      console.log("Warmup complete.");
+  } catch (error) {
+      console.error("Warmup failed:", error);
+      // Decide if warmup failure should block tests
+  }
 };
 
 describe('Performance Benchmarking', () => {
+  // Run warmup once before all tests in this suite
   beforeAll(async () => {
-    // Initial warmup to stabilize measurements
     await warmupFlow();
-  }, 30000); // Extended warmup timeout
+  }, 30000); // Extended timeout for warmup
 
-  test(`meets ${PERF_SLA}ms SLA (${PERF_SAMPLE_SIZE} samples)`, async () => {
+  // Dynamically calculate Jest timeout based on SLA and samples
+  const jestTimeout = PERF_SLA * PERF_SAMPLE_SIZE * 2; // Add buffer
+
+  test(`Project Report Flow meets ${PERF_SLA}ms SLA (${PERF_SAMPLE_SIZE} samples)`, async () => {
     const durations: number[] = [];
+    let successes = 0;
+    let failures = 0;
 
     for (let i = 0; i < PERF_SAMPLE_SIZE; i++) {
       const start = performance.now();
-      await runFlow(projectReportFlow, { projectId: 'proj1' }); // Pass projectId in object
-      durations.push(performance.now() - start);
+      try {
+        await runFlow(projectReportFlow, { projectId: 'proj1' }); // Pass input object
+        durations.push(performance.now() - start);
+        successes++;
+      } catch (error) {
+          console.error(`Performance test run ${i + 1} failed:`, error);
+          failures++;
+          // Optionally record a high duration or specific failure metric
+          // durations.push(PERF_SLA * 10); // Example: Record high duration on failure
+      }
     }
 
-    const avgDuration = durations.reduce((a,b) => a + b, 0) / PERF_SAMPLE_SIZE;
-    const maxDuration = Math.max(...durations);
+    const avgDuration = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+    const maxDuration = durations.length > 0 ? Math.max(...durations) : 0;
 
-    // Use console.log for test output
-    console.log("\nPerformance Results:");
+    // Log results clearly
+    console.log("\n--- Performance Test Results: Project Report Flow ---");
     console.table({
-      'SLA Threshold': `${PERF_SLA}ms`,
-      'Average Duration': `${avgDuration.toFixed(2)}ms`,
-      'Max Duration': `${maxDuration.toFixed(2)}ms`,
-      'Sample Size': PERF_SAMPLE_SIZE
+      'SLA Threshold (ms)': PERF_SLA,
+      'Sample Size': PERF_SAMPLE_SIZE,
+      'Successful Runs': successes,
+      'Failed Runs': failures,
+      'Average Duration (ms)': avgDuration.toFixed(2),
+      'Max Duration (ms)': maxDuration.toFixed(2),
+      'SLA Met': maxDuration <= PERF_SLA && failures === 0 ? '✅ Yes' : '❌ No',
+    });
+    console.log("----------------------------------------------------");
+
+
+    // Send metrics to monitoring service (if configured)
+    await trackAIMetrics({
+        testName: 'project_report_flow',
+        durations,
+        thresholds: { sla: PERF_SLA },
+        avgDuration: avgDuration,
+        maxDuration: maxDuration,
+        success: maxDuration <= PERF_SLA && failures === 0, // Overall success based on SLA and errors
     });
 
-    expect(maxDuration).toBeLessThan(PERF_SLA);
-  }, PERF_SLA * PERF_SAMPLE_SIZE * 2); // Jest timeout
+
+    // Assertions
+    expect(failures).toBe(0); // Expect no failed runs
+    expect(maxDuration).toBeLessThanOrEqual(PERF_SLA); // Check against SLA
+
+  }, jestTimeout); // Use calculated Jest timeout
+
+  // Add more performance tests for other critical flows below
+  // test(`Other Flow meets ... SLA`, async () => { ... }, jestTimeout);
 });
