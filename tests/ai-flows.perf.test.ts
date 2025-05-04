@@ -1,5 +1,6 @@
+import { trackMetric } from "../src/lib/monitoring";
 // tests/ai-flows.perf.test.ts
-import { runFlow } from 'genkit/testing';
+import { runFlow } from '@genkit-ai/flow';
 import { projectReportFlow } from '../src/ai/flows/project-report.flow'; // Adjust path as needed
 import { performance } from 'perf_hooks'; // Import performance from perf_hooks for Node.js
 import { trackAIMetrics } from '../src/lib/monitoring'; // Import the monitoring utility
@@ -85,6 +86,8 @@ describe('Performance Benchmarking', () => {
     // Log results clearly
     console.log("\n--- Performance Test Results: Project Report Flow ---");
     console.table({
+await trackMetric("test_duration", duration);
+
       'SLA Threshold (ms)': PERF_SLA,
       'Sample Size': PERF_SAMPLE_SIZE,
       'Successful Runs': successes,

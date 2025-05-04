@@ -1,10 +1,12 @@
 'use client'; // Required for useState, useEffect, event handlers
 
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
+import { EmailChangeForm } from "@/components/settings/EditEmail";
 import VoiceLoggingToggle from '@/components/settings/VoiceLoggingToggle';
 import NotificationSettings from '@/components/settings/NotificationSettings'; // Import the new component
 import { PaymentOnboarding } from "@/components/PaymentOnboarding"; // Import Stripe onboarding
 import { StripeDashboardLink } from "@/components/StripeDashboardLink"; // Import Stripe dashboard link
+
 import { StripeStatusBadge } from "@/components/StripeStatusBadge"; // Import the status badge
 import { useAuthContext } from "@/contexts/auth-context";
 import { useState, useEffect } from 'react';
@@ -12,7 +14,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Settings, BellRing, MicVocal, CreditCard, FileText } from "lucide-react"; // Added CreditCard and FileText icons
+import { Settings, BellRing, MicVocal, CreditCard, FileText, Mail } from "lucide-react"; // Added CreditCard and FileText icons
 import Link from 'next/link'; // Import Link
 
 export default function SettingsPage() {
@@ -92,6 +94,24 @@ export default function SettingsPage() {
                     </CardContent>
                 </Card>
 
+                {/* Edit Email Card */}
+                <Card className="mb-6">
+                    <CardHeader>
+                        <CardTitle className="flex items-center">
+                            <Mail className="mr-2 h-5 w-5 text-primary" /> Email Address
+                        </CardTitle>
+                        <CardDescription>
+                            Manage your email address.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-6">
+                        {loadingSettings || !user ? (
+                            <p className="text-sm text-muted-foreground">Loading...</p>
+                        ) : (
+                           <EmailChangeForm />
+                        )}
+                    </CardContent>
+                </Card>
                 {/* Voice Logging Card */}
                 <Card className="mb-6">
                     <CardHeader>

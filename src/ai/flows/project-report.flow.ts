@@ -8,7 +8,7 @@
  * - ProjectReportOutputSchema - Output schema containing summary, risks, recommendations.
  */
 
-import { defineFlow } from 'genkit'; // Use defineFlow from 'genkit' or '@genkit-ai/flow' based on your genkit version
+import { defineFlow } from '@genkit-ai/flow'; // Use defineFlow from 'genkit' or '@genkit-ai/flow' based on your genkit version
 import { z } from 'zod';
 import { ai } from '@/ai/ai-instance'; // Use central AI instance
 import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Use server-side db access

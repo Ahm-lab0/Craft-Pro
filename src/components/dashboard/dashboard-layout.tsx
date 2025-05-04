@@ -1,3 +1,4 @@
+
 // src/components/dashboard/dashboard-layout.tsx
 
 "use client";
@@ -54,17 +55,18 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const handleLogout = async () => {
     if (!auth) {
       toast({ title: t('configErrorTitle'), description: t('configErrorDesc'), variant: "destructive" });
-       router.push('/login'); // Redirect anyway
+       // No need to push here, AuthProvider state change will trigger redirect if needed
        return;
     }
     try {
       await signOut(auth);
-      router.push('/login');
+      // Redirect is handled by AuthProvider/Middleware on state change
+      // router.push('/login');
       toast({ title: t('logout'), description: "You have been successfully logged out." }); // Simple logout message
     } catch (error) {
       console.error("Logout error:", error);
       toast({ title: "Logout Error", description: "Could not log you out. Please try again.", variant: "destructive" });
-       router.push('/login'); // Still redirect on error
+       // No need to push here
     }
   };
 
@@ -142,15 +144,16 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   }
 
 
-  // --- Handle Unauthenticated User (Redirect managed by AuthProvider now) ---
-  // No explicit check needed here if AuthProvider handles redirection correctly
+  // --- Handle Unauthenticated User ---
+  // Removed explicit redirect: If !user, the component simply won't render the dashboard UI.
+  // The middleware or AuthProvider should handle redirecting to /login before this point.
   if (!user) {
-     // AuthProvider should ideally handle this redirect or state.
-     // If needed, add a minimal placeholder or loading state here.
+     // This state should ideally not be reached if middleware is working.
+     // Render a minimal loading or null state while redirection occurs.
      return (
         <div className="flex items-center justify-center min-h-screen bg-secondary">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="ml-3 text-muted-foreground">Authenticating...</p>
+            <p className="ml-3 text-muted-foreground">Loading...</p>
              <OfflineStatus />
         </div>
      );
@@ -159,6 +162,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
   // --- Handle Unverified Email ---
   if (!emailVerified) {
+    // Keep the email verification prompt logic
     return (
         <div className="flex items-center justify-center min-h-screen bg-secondary p-4">
             <Card className="w-full max-w-lg shadow-lg">
@@ -275,7 +279,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
              <SidebarMenuItem>
                 <SidebarMenuButton
                     asChild
-                    isActive={pathname.startsWith("/dashboard")} // Assuming reports are under /dashboard
+                    isActive={pathname === "/dashboard"} // Keep dashboard for reports page
                     tooltip={'Reports'} // TODO: Add translation
                 >
                     <Link href="/dashboard">
