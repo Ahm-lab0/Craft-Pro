@@ -1,96 +1,115 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * import {onCall} from "firebase-functions/v2/https";
- * import {onDocumentWritten} from "firebase-functions/v2/firestore";
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
-import * as schedulerFunctions from 'firebase-functions/v2/scheduler'; // Use scheduler import
-import * as logger from 'firebase-functions/logger';
-// Import the specific wrapper function for the DEADLINE reminder flow
-import { runDeadlineReminderFlow } from '@/ai/flows/reminder-system.flow'; // Adjust path if necessary
-// Import the specific wrapper function for the AUTO-FOLLOWUP reminder flow
-import { runAutoFollowUpReminder } from '@/ai/flows/autoFollowUpReminderFlow'; // Adjust path if necessary
-// Import the report generation wrapper function
-import { runGenerateMonthlyReport } from '@/ai/flows/generateMonthlyReportFlow'; // Adjust path
-import { triggerMonthlyReportGeneration } from '@/ai/schedulers/monthlyReportScheduler'; // Import logic from scheduler file
+// src/index.ts
+import { onCall } from 'firebase-functions/v2/https';
+import { setGlobalOptions } from 'firebase-functions/v2';
+import { auth } from 'firebase-admin'; // Assuming firebase-admin is initialized elsewhere
+import { HttpsError } from 'firebase-functions/v2/https';
+import { z } from 'zod';
 
+// Import Genkit flows (Adjust paths as needed)
+import { projectReportFlow } from '@/ai/flows/project-report.flow';
+import { materialCostFlow } from '@/ai/flows/material-estimate.flow';
 
-// Export existing functions if they don't conflict
-export { autoFollowup } from "./auto-followup"; // Keep this if it's still used for estimate follow-ups
-export { scheduledMaterialSync } from "./material-sync";
+// Import auth utilities (Adjust paths as needed)
+import { validateUser, projectAuthPolicy } from '@/lib/auth'; // Assuming these exist
 
-/**
- * Scheduled function to run the DEADLINE reminders flow daily at 9 AM.
- * This function calls the Genkit flow defined in reminder-system.flow.ts.
- * NOTE: The handling of the streamed output from deadlineReminderFlow needs
- * to be implemented separately (e.g., writing to Pub/Sub, another DB collection).
- * This trigger function just initiates the flow.
- */
-export const scheduleDeadlineReminders = schedulerFunctions.onSchedule('every day 09:00', async (event) => {
-    logger.info("Triggering scheduled DEADLINE reminders flow...", { scheduleTime: event.scheduleTime });
-    try {
-        // Call the exported wrapper function for the flow
-        await runDeadlineReminderFlow(); // This initiates the flow
-        logger.info("Scheduled DEADLINE reminders flow initiation completed.");
-        // Handling of the streamed chunks happens based on how the flow/infra is set up.
-        return null; // Indicate successful triggering
-    } catch (error: any) {
-        logger.error("Error running scheduled DEADLINE reminders flow:", error);
-        // Optionally rethrow or handle error appropriately
-        return null; // Indicate completion even on error
-    }
+// Configure global options
+setGlobalOptions({
+  region: 'us-central1',
+  timeoutSeconds: 60,
+  memory: '1GiB'
 });
 
-
-/**
- * Scheduled function to run the AUTO-FOLLOWUP reminders flow daily.
- * This calls the flow defined in autoFollowUpReminderFlow.ts
- */
-export const scheduledAutoFollowUpReminders = schedulerFunctions.onSchedule('every 24 hours', async (event) => {
-    logger.info("Triggering scheduled AUTO-FOLLOWUP reminders flow...", { scheduleTime: event.scheduleTime });
-    try {
-        // Call the exported wrapper function for the flow
-        const result = await runAutoFollowUpReminder({}); // Pass empty input if required by schema
-        logger.info("Scheduled AUTO-FOLLOWUP reminders flow completed successfully.", result);
-        return null; // Indicate successful completion
-    } catch (error: any) {
-        logger.error("Error running scheduled AUTO-FOLLOWUP reminders flow:", error);
-        // Optionally rethrow or handle error appropriately
-        return null; // Indicate completion even on error
-    }
+// Zod schema for project-related input (used by both functions for now)
+const ProjectInputSchema = z.object({
+  projectId: z.string().min(1, "Project ID cannot be empty.")
 });
 
-
-/**
- * Scheduled function to run the MONTHLY report generation for all users.
- * This calls the logic defined in monthlyReportScheduler.ts
- */
-export const scheduleMonthlyReportJob = schedulerFunctions.onSchedule('1 of month 07:00', async (event) => { // Correct cron syntax for 1st day at 7am
-    logger.info("Triggering scheduled MONTHLY report generation job...", { scheduleTime: event.scheduleTime });
-    try {
-        // Call the exported trigger function from the scheduler file
-        await triggerMonthlyReportGeneration();
-        logger.info("Scheduled MONTHLY report generation job completed successfully.");
-        return null; // Indicate successful completion
-    } catch (error: any) {
-        logger.error("Error running scheduled MONTHLY report generation job:", error);
-        // Optionally rethrow or handle error appropriately
-        return null; // Indicate completion even on error
+// Project Report Function
+export const generateProjectReport = onCall({
+  cors: true, // Enable CORS if called from a different origin than your functions
+  invoker: 'public' // Allows invocation without Firebase Auth token *at the function level*, auth check is done inside
+}, async (request) => {
+  try {
+    // Authentication & User Validation
+    if (!request.auth?.token) {
+        throw new HttpsError('unauthenticated', 'User must be authenticated.');
     }
+    const user = await validateUser(request.auth.token);
+    if (!user?.uid) { // Ensure validateUser returns a valid user object or throws
+        throw new HttpsError('unauthenticated', 'Invalid user token.');
+    }
+
+    // Input validation
+    const params = ProjectInputSchema.parse(request.data);
+
+    // Authorization
+    if (!(await projectAuthPolicy(params.projectId, user.uid))) {
+      throw new HttpsError('permission-denied', 'Unauthorized project access');
+    }
+
+    // Execute Genkit flow
+    console.log(`[generateProjectReport] Request validated for user ${user.uid}, project ${params.projectId}. Executing flow...`);
+    const report = await projectReportFlow({ projectId: params.projectId }); // Pass object matching flow input schema
+
+    return { data: report }; // Return data structured
+
+  } catch (error) {
+    console.error("[generateProjectReport] Error:", error); // Log the error server-side
+    if (error instanceof HttpsError) throw error; // Re-throw specific HTTPS errors
+    if (error instanceof z.ZodError) {
+      // Provide specific validation errors back to the client if desired
+      throw new HttpsError('invalid-argument', 'Invalid input provided.', { validationErrors: error.errors });
+    }
+    // Throw a generic internal error for other issues
+    throw new HttpsError('internal', 'Report generation failed.', { originalError: error instanceof Error ? error.message : String(error) });
+  }
 });
 
+// Material Cost Estimation Function
+export const estimateMaterialCosts = onCall({
+  cors: true,
+  invoker: 'public'
+}, async (request) => {
+  try {
+    // Authentication & User Validation
+    if (!request.auth?.token) {
+        throw new HttpsError('unauthenticated', 'User must be authenticated.');
+    }
+    const user = await validateUser(request.auth.token);
+     if (!user?.uid) {
+        throw new HttpsError('unauthenticated', 'Invalid user token.');
+    }
 
-// --- REMOVE PREVIOUS scheduledReminders export if it's replaced ---
-// If the new scheduleDeadlineReminders replaces the old scheduledReminders logic,
-// remove the old export:
-// export { scheduledReminders } from "./index-old"; // Or wherever it was previously defined
+    // Input validation (Using the same schema for now, adjust if needed)
+    const params = ProjectInputSchema.parse(request.data);
 
+    // Authorization
+    if (!(await projectAuthPolicy(params.projectId, user.uid))) {
+      throw new HttpsError('permission-denied', 'Unauthorized project access');
+    }
 
-// Example HTTP function (keep or remove as needed)
-// import {onRequest} from "firebase-functions/v2/https";
-// export const helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+    // Execute streaming flow
+    // IMPORTANT: Returning a stream directly via onCall is not supported.
+    // The client will receive the initial response, not the streamed chunks.
+    // This setup *runs* the flow but doesn't stream back to the client via this function.
+    // You'd typically use WebSockets or Server-Sent Events for real-time streaming.
+    // For now, this will invoke the flow, which might write results elsewhere (e.g., Firestore).
+    console.log(`[estimateMaterialCosts] Request validated for user ${user.uid}, project ${params.projectId}. Executing streaming flow...`);
+    // Assuming materialCostFlow takes projectId string directly based on previous examples
+    const result = await materialCostFlow(params.projectId);
+    console.log(`[estimateMaterialCosts] Streaming flow execution finished with status: ${result.status}`);
+
+    // Return a success indicator, not the stream itself.
+    return { data: { message: "Cost estimation flow initiated successfully.", status: result.status } };
+
+  } catch (error) {
+    console.error("[estimateMaterialCosts] Error:", error);
+    if (error instanceof HttpsError) throw error;
+    if (error instanceof z.ZodError) {
+      throw new HttpsError('invalid-argument', 'Invalid input provided.', { validationErrors: error.errors });
+    }
+    throw new HttpsError('internal', 'Cost estimation failed.', { originalError: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+    
