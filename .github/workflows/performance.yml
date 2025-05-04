@@ -1,11 +1,17 @@
+# .github/workflows/performance.yml
 name: Performance Tests
-on: [push]
+
+on:
+  push:
+    branches: [main]
+  pull_request: # Trigger on pull requests targeting main as well
+    branches: [main]
 
 jobs:
   performance:
     runs-on: ubuntu-latest
     env:
-      PERF_SLA: 3000
+      PERF_SLA: 3000  # 3s threshold for CI
       SAMPLE_SIZE: 8
       # Add other required env vars like Firebase keys, Stripe keys etc.
       # Ensure these are configured as secrets in your GitHub repository
@@ -20,29 +26,36 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v3
+        uses: pnpm/action-setup@v3 # Use v3 for pnpm
         with:
           version: 8
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4 # Use v4 for Node.js setup
         with:
           node-version: 20
-          cache: 'pnpm'
+          cache: 'pnpm' # Enable caching for pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile # Use frozen lockfile for CI
 
       - name: Run performance tests
         # Pass --ci and potentially --maxWorkers for optimized CI runs
         # --reporters are defined in package.json script now
         run: pnpm test:ci
+        env:
+          # Pass the GCP service account key as an environment variable
+          # Ensure GCP_SA_KEY is configured as a secret in your GitHub repository
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }} # Re-using the Firebase SA key if it has Monitoring permissions
+          # Or use a dedicated key if needed:
+          # GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GCP_SA_KEY }}
+          # Note: Setting the JSON directly is often easier than file paths in CI
         continue-on-error: true # Allow workflow to continue to upload results even if tests fail
 
       - name: Upload Jest JUnit Report
-        uses: actions/upload-artifact@v4
-        if: always() # Always upload the report, even if the test step failed
+        uses: actions/upload-artifact@v4 # Use v4 for upload artifact
+        if: always() # Always run this step, even if previous steps failed
         with:
-          name: jest-performance-results
+          name: jest-performance-results # Consistent artifact name
           path: junit.xml # Default output file for jest-junit reporter
           retention-days: 7 # Optional: Keep artifacts for 7 days
