@@ -1,4 +1,4 @@
-// src/ai/flows/project-reporting.flow.ts
+// src/ai/flows/project-report.flow.ts
 'use server';
 /**
  * @fileOverview Genkit flow to generate reports and analysis for a specific project.
@@ -8,172 +8,104 @@
  * - ProjectReportOutputSchema - Output schema containing summary, risks, recommendations.
  */
 
-import { ai } from '@/ai/ai-instance'; // Use central AI instance
-import { defineFlow } from '@genkit-ai/flow'; // Assuming Genkit v1.x defineFlow
+import { defineFlow } from 'genkit'; // Use defineFlow from 'genkit' or '@genkit-ai/flow' based on your genkit version
 import { z } from 'zod';
-// Import the centralized service to fetch project data
-import { getProject, getProjectTasks, getProjectMilestones } from '@/services/project-service';
-// Import analysis helper (assuming it exists and returns ProjectAnalysis type)
-import { analyzeProjectData } from '@/ai/utils/analysis-helper';
-import type { Project, ProjectAnalysis, ProjectTask, ProjectMilestone } from '@/types/project'; // Import types
-import { geminiPro } from '@genkit-ai/googleai'; // Import a specific model reference
+import { ai } from '@/ai/ai-instance'; // Use central AI instance
+import { getFirebaseAdminApp } from '@/lib/firebase/server'; // Use server-side db access
+import { getFirestore } from 'firebase-admin/firestore';
+import { Project } from '@/types/project'; // Import Project type
+import { geminiPro } from '@genkit-ai/googleai'; // Import specific model
 
+// Define the schema for the expected report output
+const ProjectReportSchema = z.object({
+  summary: z.string().describe("A concise executive summary of the project's status and performance."),
+  risks: z.array(z.string()).describe("A list of identified potential risks."),
+  recommendations: z.array(z.string()).describe("A list of actionable recommendations."),
+});
+export type ProjectReportOutput = z.infer<typeof ProjectReportSchema>; // Export the output type
 
-// --- Input and Output Schemas ---
+// Define the input schema explicitly
 const ProjectReportInputSchema = z.object({
-  projectId: z.string().min(1, "Project ID is required."),
+  projectId: z.string().min(1, "Project ID cannot be empty."),
 });
 export type ProjectReportInput = z.infer<typeof ProjectReportInputSchema>;
 
-// Define a more specific output schema based on the example
-const ProjectReportOutputSchema = z.object({
-  summary: z.string().describe("An executive summary of the project's status and performance."),
-  risks: z.array(z.string()).describe("A list of identified potential risks."),
-  recommendations: z.array(z.string()).describe("A list of actionable recommendations."),
-  // Add other analysis results if needed
-  analysisDataUsed: z.custom<ProjectAnalysis>().optional().describe("The underlying analysis data used for generation (optional)."),
+
+// Define the prompt using ai.definePrompt for structured output
+const projectReportPrompt = ai.definePrompt({
+  name: 'projectReportPrompt',
+  model: geminiPro, // Specify the model
+  input: { schema: z.custom<Project>() }, // Input is the Project data object
+  output: { schema: ProjectReportSchema }, // Define the expected output structure
+  prompt: `Analyze the following construction project data and generate a structured report.
+
+Project Data:
+Name: {{{name}}}
+Client ID: {{{clientId}}}
+Status: {{{status}}}
+User ID: {{{userId}}}
+Created At: {{{createdAt}}}
+Updated At: {{{updatedAt}}}
+Start Date: {{{startDate}}}
+End Date: {{{endDate}}}
+Phases: {{#each phases}} - {{name}} ({{progress}}%){{/each}}
+AI Metadata: {{{json aiMetadata}}}
+
+Based on the data, provide:
+1.  A brief summary of the project's current status and key details.
+2.  A list of potential risks (e.g., schedule delays, budget overruns, resource conflicts). If none are apparent, state "No significant risks identified".
+3.  A list of actionable recommendations (e.g., "Allocate additional resources to phase X", "Review budget for Y", "Update client on progress").
+
+Output ONLY a valid JSON object matching the specified schema with keys "summary", "risks", and "recommendations".
+`,
 });
-export type ProjectReportOutput = z.infer<typeof ProjectReportOutputSchema>;
 
 
-// --- Helper function placeholders (Implement actual LLM calls) ---
+// Define the flow using the prompt
+export const projectReportFlow = defineFlow({
+  name: 'projectReport', // Name used for invoking the flow
+  inputSchema: ProjectReportInputSchema, // Use the explicit input schema
+  outputSchema: ProjectReportSchema, // Use the defined output schema
+}, async ({ projectId }) => { // Destructure projectId from input
+  try {
+    const adminApp = getFirebaseAdminApp();
+    const db = getFirestore(adminApp);
+    const projectDoc = await db.collection('projects').doc(projectId).get();
 
-/**
- * Generates an executive summary based on project analysis data.
- * @param analysis The project analysis data.
- * @returns A promise resolving to the summary string.
- */
-async function generateSummary(analysis: ProjectAnalysis): Promise<string> {
-   console.log("[Report Flow] Generating Summary based on:", analysis);
-   // TODO: Implement actual LLM call using Genkit
-   try {
-        const { output } = await ai.generate({
-            model: geminiPro, // Ensure geminiPro is correctly configured/imported
-            prompt: `Generate a concise executive summary (2-3 sentences) highlighting the key status, progress, and any major concerns based on the following project analysis data:\n\n${JSON.stringify(analysis, null, 2)}\n\nSummary:`,
-            config: { temperature: 0.5 },
-        });
-        return output?.text() ?? "Summary generation failed."; // Use .text() for Genkit 1.x
-    } catch (error) {
-        console.error("[Report Flow] Error generating summary:", error);
-        return "Could not generate project summary due to an error.";
+    if (!projectDoc.exists) {
+      throw new Error(`Project with ID ${projectId} not found.`);
     }
-}
+    const project = projectDoc.data() as Project; // Cast to Project type
 
-/**
- * Identifies potential risks based on project analysis data.
- * @param analysis The project analysis data.
- * @returns A promise resolving to an array of risk strings.
- */
-async function identifyRisks(analysis: ProjectAnalysis): Promise<string[]> {
-    console.log("[Report Flow] Identifying Risks based on:", analysis);
-    // TODO: Implement actual LLM call using Genkit
-     try {
-        const { output } = await ai.generate({
-            model: geminiPro,
-            prompt: `Based on the following project analysis data, identify potential risks (list format, max 3-5 risks):\n\n${JSON.stringify(analysis, null, 2)}\n\Risks:\n- `, // Prompting for list format
-            config: { temperature: 0.6, stopSequences: ["\n\n"] }, // Adjust config as needed
-        });
-         const risksText = output?.text() ?? "";
-         // Split risks by newline and filter empty lines
-         return risksText.split('\n- ').map(r => r.trim()).filter(r => r.length > 0);
-    } catch (error) {
-        console.error("[Report Flow] Error identifying risks:", error);
-        return ["Could not identify risks due to an error."];
+    // Validate required fields if needed before passing to prompt
+    if (!project) {
+        throw new Error("Failed to retrieve valid project data.");
     }
-}
 
-/**
- * Generates actionable recommendations based on project analysis data.
- * @param analysis The project analysis data.
- * @returns A promise resolving to an array of recommendation strings.
- */
-async function generateRecommendations(analysis: ProjectAnalysis): Promise<string[]> {
-   console.log("[Report Flow] Generating Recommendations based on:", analysis);
-   // TODO: Implement actual LLM call using Genkit
-    try {
-        const { output } = await ai.generate({
-            model: geminiPro,
-            prompt: `Based on the following project analysis data, provide actionable recommendations (list format, max 3-5 recommendations):\n\n${JSON.stringify(analysis, null, 2)}\n\Recommendations:\n- `,
-            config: { temperature: 0.7, stopSequences: ["\n\n"] },
-        });
-         const recommendationsText = output?.text() ?? "";
-         // Split recommendations by newline and filter empty lines
-         return recommendationsText.split('\n- ').map(r => r.trim()).filter(r => r.length > 0);
-    } catch (error) {
-        console.error("[Report Flow] Error generating recommendations:", error);
-        return ["Could not generate recommendations due to an error."];
+    // Call the prompt with the project data
+    const { output } = await projectReportPrompt(project);
+
+    if (!output) {
+       throw new Error('AI model failed to generate a valid report structure.');
     }
-}
 
+    // The output should already be validated against ProjectReportSchema by definePrompt
+    return output;
 
-// --- Genkit Flow Definition ---
-// Keep internal flow private
-const projectReportInternalFlow = defineFlow<
-  typeof ProjectReportInputSchema,
-  typeof ProjectReportOutputSchema
->(
-  {
-    name: 'projectReportFlow', // Consistent naming
-    inputSchema: ProjectReportInputSchema,
-    outputSchema: ProjectReportOutputSchema,
-    description: "Generates a project report including summary, risks, and recommendations using AI.",
-  },
-  async ({ projectId }) => {
-    console.log(`[Report Flow] Starting report generation for project: ${projectId}`);
-
-    try {
-      // 1. Fetch Project Data using the centralized service
-      const project: Project | null = await getProject(projectId);
-      if (!project) {
-        throw new Error(`Project with ID ${projectId} not found.`);
-      }
-      // Fetch subcollections (tasks and milestones)
-       const tasks: ProjectTask[] = await getProjectTasks(projectId);
-       const milestones: ProjectMilestone[] = await getProjectMilestones(projectId);
-
-      // 2. Analyze Project Data (using the helper utility)
-      // This step combines the fetched data into a structured analysis object
-      const analysis: ProjectAnalysis = await analyzeProjectData(project, tasks, milestones);
-      console.log(`[Report Flow] Analysis complete for project ${projectId}:`, analysis);
-
-      // 3. Generate Report Components using AI
-      const [summary, risks, recommendations] = await Promise.all([
-        generateSummary(analysis),
-        identifyRisks(analysis),
-        generateRecommendations(analysis)
-      ]);
-
-      console.log(`[Report Flow] Report components generated for project ${projectId}.`);
-
-      // 4. Return the structured report
-      return {
-        summary,
-        risks,
-        recommendations,
-        analysisDataUsed: analysis, // Optionally include the raw analysis data
-      };
-
-    } catch (error: any) {
-      console.error(`[Report Flow] Error during report generation for project ${projectId}:`, error);
-      // Rethrow or return a structured error output
-      // Example returning error within the defined schema:
-       return {
-           summary: "Failed to generate report summary.",
-           risks: [`Error: ${error.message || 'Unknown error'}`],
-           recommendations: ["Could not generate recommendations due to an error."],
-       };
-       // Or rethrow: throw new Error(`Project report generation failed: ${error.message}`);
-    }
+  } catch (error: any) {
+    console.error(`Error in projectReportFlow for project ${projectId}:`, error);
+    // Return a structured error or re-throw
+    // Example: Return default error structure matching the schema
+    return {
+        summary: `Failed to generate report: ${error.message}`,
+        risks: ["Error retrieving or analyzing project data."],
+        recommendations: ["Please check project details and try again."],
+    };
+    // Or re-throw: throw error;
   }
-);
+});
 
-
-/**
- * Exported async function wrapper for the projectReportFlow.
- * Use this function to invoke the flow.
- */
-export async function runProjectReport(input: ProjectReportInput): Promise<ProjectReportOutput> {
-    return projectReportInternalFlow(input);
+// Exported wrapper function (optional, but good practice)
+export async function runProjectReportFlow(input: ProjectReportInput): Promise<ProjectReportOutput> {
+  return projectReportFlow(input);
 }
-
-    
