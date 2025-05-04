@@ -1,20 +1,18 @@
-// jest.config.js
 module.exports = {
-  preset: 'ts-jest',
-  testEnvironment: 'node',
   testTimeout: 30000, // Global timeout buffer
-  moduleNameMapper: {
-    '^@/(.*)$': '<rootDir>/src/$1',
-  },
-  // Load environment variables from .env.test for local testing
-  setupFiles: ['dotenv/config'],
-  // Define test match pattern to separate unit/integration from perf tests
-  // testMatch: ["**/__tests__/**/*.test.[jt]s?(x)"], // Keep existing for unit tests
-  // Add specific pattern for performance tests if running separately:
-  // testMatch: ['**/*.perf.test.ts'], // This is handled by the npm script now
-  // Configure JUnit reporter for CI
+  testEnvironment: 'node',
+  setupFiles: ['dotenv/config'], // Load .env files (e.g., .env.test)
+  // Specify the pattern for performance tests if needed, or rely on npm script
+  testMatch: ['**/*.perf.test.ts'],
   reporters: [
     'default', // Keep default console reporter
     ['jest-junit', { outputDirectory: '.', outputName: 'junit.xml' }] // Configure jest-junit
-  ]
+  ],
+   moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1', // Added to handle module aliases like @/
+  },
+  transform: {
+    '^.+\\.tsx?$': 'ts-jest', // Added to handle TypeScript files
+  },
+   preset: 'ts-jest', // Ensure ts-jest preset is used
 };
