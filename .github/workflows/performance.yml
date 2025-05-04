@@ -43,6 +43,7 @@ jobs:
         # Pass --ci and potentially --maxWorkers for optimized CI runs
         # --reporters are defined in package.json script now
         run: pnpm test:ci
+        timeout-minutes: 15
         env:
           # Pass the GCP service account key as an environment variable
           # Ensure GCP_SA_KEY is configured as a secret in your GitHub repository
