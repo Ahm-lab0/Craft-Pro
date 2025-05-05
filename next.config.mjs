@@ -10,7 +10,9 @@ const nextConfig = {
     tsconfigPath: './tsconfig.json'
   },
   experimental: {
-    serverActions: false
+    serverActions: {
+      allowedOrigins: []
+    }
   }
 };
 
