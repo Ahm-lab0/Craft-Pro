@@ -71,7 +71,7 @@ export default function SignupPage() {
     setError(null);
 
     // --- Firebase Initialization Check ---
-    if (!isFirebaseInitialized() || !auth) { // Check if initialized AND auth is defined
+    if (!isFirebaseInitialized() || !auth) {
         const configError = "Firebase is not configured correctly. Cannot sign up. Check .env.local and restart server. See README.";
         console.error("Sign Up Error:", configError);
         setError(configError);
@@ -123,9 +123,9 @@ export default function SignupPage() {
       let errorMessage = "An unexpected error occurred. Please try again.";
        // **Handle the specific API key error with detailed instructions**
        if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
-         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (stop and run 'pnpm dev' again). See README troubleshooting.";
+         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (pnpm dev). See README troubleshooting.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted after changes.");
-      } else if (err.code === 'auth/email-already-in-use') {
+       } else if (err.code === 'auth/email-already-in-use') {
         errorMessage = "This email address is already in use.";
         form.setError("email", { type: "manual", message: errorMessage }); // Set form error
       } else if (err.code === 'auth/invalid-email') {
@@ -146,7 +146,7 @@ export default function SignupPage() {
         title: "Sign Up Failed",
         description: errorMessage,
         variant: "destructive",
-        duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000 // Longer duration for config error
+         duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
       setLoading(false);
@@ -176,15 +176,16 @@ export default function SignupPage() {
                   name="email"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Email</FormLabel>
+                      <FormLabel>Email <span className="text-destructive">*</span></FormLabel>
                       <FormControl>
                         <Input
                           type="email"
                           placeholder="you@example.com"
                           {...field}
+                          required
                           disabled={loading}
-                          aria-invalid={!!form.formState.errors.email}
-                          aria-describedby={form.formState.errors.email ? "email-error" : undefined}
+                           aria-invalid={!!form.formState.errors.email}
+                           aria-describedby={form.formState.errors.email ? "email-error" : undefined}
                         />
                       </FormControl>
                       <FormMessage id="email-error" />
@@ -197,12 +198,13 @@ export default function SignupPage() {
                   name="password"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Password</FormLabel>
+                      <FormLabel>Password <span className="text-destructive">*</span></FormLabel>
                       <FormControl>
                         <Input
                           type="password"
                           placeholder="••••••••"
                           {...field}
+                          required
                           disabled={loading}
                            aria-invalid={!!form.formState.errors.password}
                            aria-describedby={form.formState.errors.password ? "password-error" : "password-description"}
@@ -222,12 +224,13 @@ export default function SignupPage() {
                   name="confirmPassword"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Confirm Password</FormLabel>
+                      <FormLabel>Confirm Password <span className="text-destructive">*</span></FormLabel>
                       <FormControl>
                         <Input
                           type="password"
                           placeholder="••••••••"
                           {...field}
+                          required
                           disabled={loading}
                            aria-invalid={!!form.formState.errors.confirmPassword}
                            aria-describedby={form.formState.errors.confirmPassword ? "confirm-password-error" : undefined}
@@ -283,4 +286,3 @@ export default function SignupPage() {
     </div>
   );
 }
-

@@ -1,125 +1,150 @@
+// src/contexts/auth-context.tsx
+'use client'; // Context needs to be client-side
 
-"use client";
-
-// Import necessary types from Firebase
 import type { User } from 'firebase/auth';
-import type { DocumentData, DocumentSnapshot } from 'firebase/firestore'; // Import Firestore types
+import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore'; // Import doc and onSnapshot
-// Ensure standard React import for createContext
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { useAuth } from '@/hooks/use-auth'; // Import useAuth hook (adjust path if needed)
-import { auth, db } from '@/lib/firebase/config'; // Import db instance
-import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton for loading state
-import { Loader2 } from 'lucide-react'; // Import Loader2 for a better loading indicator
+// Import auth instance, potentially undefined if initialization failed
+import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
+import { useRouter, usePathname } from 'next/navigation'; // Import useRouter
+import type { UserRole } from '@/types/roles'; // Import role type
 
-
-// Define a structure for user profile data stored in Firestore
-interface UserProfile extends DocumentData {
-    stripeAccountId?: string;
-    stripeStatus?: string; // Add other relevant fields like stripeStatus
-    // Add other profile fields as needed (e.g., name, plan)
-}
-
-// Extend AuthState to include user profile data
-export interface AuthState {
+// Define the shape of the context value
+export interface AuthContextType {
   user: User | null;
   loading: boolean;
-  emailVerified: boolean | null;
-  // Add stripeAccountId and potentially other profile info
-  stripeAccountId?: string | null;
-  stripeStatus?: string | null; // Add stripeStatus
-  loadingProfile: boolean; // Separate loading state for profile data
+  emailVerified: boolean | null; // Add emailVerified status
+  role: UserRole | null; // Add user role
 }
 
-// Define the context with createContext directly from the React import
-const AuthContext = createContext<AuthState | undefined>(undefined);
+// Create the context with a default value (null for user initially)
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  loading: true, // Start in loading state
+  emailVerified: null,
+  role: null,
+});
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Use the useAuth hook for initial user state and loading
-  const { user: authUser, loading: loadingAuth } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState<boolean>(true); // Start loading profile
+// Create the provider component
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [emailVerified, setEmailVerified] = useState<boolean | null>(null);
+  const [role, setRole] = useState<UserRole | null>(null); // State for role
+  const router = useRouter();
+  const pathname = usePathname();
 
-  // Effect to fetch/listen to user profile data from Firestore when user is authenticated
-  useEffect(() => {
-    let unsubscribe: (() => void) | undefined; // Firestore listener unsubscribe function
-
-    if (authUser?.uid && db) {
-      setLoadingProfile(true); // Start loading profile when user ID is available
-      const userProfileRef = doc(db, 'users', authUser.uid);
-
-      unsubscribe = onSnapshot(userProfileRef,
-        (docSnap: DocumentSnapshot<UserProfile>) => {
-          if (docSnap.exists()) {
-            const profileData = docSnap.data();
-            setProfile(profileData);
-            console.log("User profile data loaded:", profileData);
-          } else {
-            setProfile(null); // User profile document doesn't exist
-            console.log("User profile document not found.");
-          }
-          setLoadingProfile(false); // Profile loading finished
-        },
-        (error) => {
-          console.error("Error fetching user profile:", error);
-          setProfile(null);
-          setLoadingProfile(false); // Stop loading on error
-          // Optionally show a toast or error message
-        }
-      );
-    } else {
-      setProfile(null); // Clear profile if user logs out
-      setLoadingProfile(false); // No profile to load if no user
-    }
-
-    // Cleanup function to unsubscribe from Firestore listener
-    return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
-    };
-  }, [authUser?.uid]); // Rerun effect when user ID changes
-
-  // Combine loading states: Initial auth must finish, then profile loading matters
-  const combinedLoading = loadingAuth || loadingProfile;
-
-  // Create the context value including profile data
-  const authState: AuthState = {
-    user: authUser,
-    loading: combinedLoading,
-    emailVerified: authUser ? authUser.emailVerified : null,
-    stripeAccountId: profile?.stripeAccountId || null, // Get ID from profile state
-    stripeStatus: profile?.stripeStatus || null, // Get status from profile state
-    loadingProfile: loadingProfile,
+  const isUnprotectedPath = (path: string) => {
+       const unprotected = [
+           '/login',
+           '/signup',
+           '/forgot-password',
+           '/verify-email',
+           '/terms-of-service',
+           '/privacy-policy',
+       ];
+       // Also allow public estimate path
+       return unprotected.some(p => path.startsWith(p)) || path.startsWith('/public/estimate/');
   };
 
 
-  // --- Loading Check ---
-  if (combinedLoading) {
-    // Render a loading indicator or skeleton screen
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-secondary text-primary">
-        <Loader2 className="h-12 w-12 animate-spin mb-4" />
-        <p className="text-lg font-medium">Loading Authentication...</p>
-      </div>
-    );
-  }
-  // --- End Loading Check ---
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    const isBrowser = typeof window !== 'undefined';
 
-  return (
-    // Provide the extended authState object
-    <AuthContext.Provider value={authState}>
-      {children}
-    </AuthContext.Provider>
-  );
-};
+    // Check if Firebase was initialized AND the auth service is available
+    if (isFirebaseInitialized() && auth && isBrowser) {
+      unsubscribe = onAuthStateChanged(auth, async (user) => {
+        console.log("AuthProvider: Auth state change detected. User:", user?.uid);
+        setUser(user);
+        setLoading(true); // Set loading true while checking claims/verification
 
-// useAuthContext hook remains the same
-export const useAuthContext = (): AuthState => {
+        if (user) {
+           // Fetch claims and update state
+           try {
+             // Force refresh to get latest claims and email verification status
+             const tokenResult = await user.getIdTokenResult(true);
+             const claims = tokenResult.claims as { role?: UserRole, emailVerified?: boolean };
+             console.log("AuthProvider: Fetched token claims:", claims);
+             setRole(claims.role || null);
+             setEmailVerified(claims.emailVerified || false); // Use claim for verification
+
+             // Redirect logic AFTER getting claims
+             if (!claims.emailVerified && !isUnprotectedPath(pathname) && pathname !== '/verify-email') {
+               console.log(`AuthProvider: User ${user.uid} not verified, redirecting to /verify-email from ${pathname}`);
+               router.push('/verify-email');
+             } else if (claims.emailVerified && (pathname === '/login' || pathname === '/signup' || pathname === '/verify-email')) {
+               // If verified and on a public/auth page, redirect to main app
+               console.log(`AuthProvider: User ${user.uid} verified, redirecting from ${pathname} to /`);
+               router.push('/');
+             }
+
+           } catch (error) {
+             console.error("AuthProvider: Error fetching custom claims:", error);
+             setRole(null); // Reset role on error
+             setEmailVerified(null);
+             // Consider signing out user if token fetching fails critically
+             // await signOut(auth);
+           } finally {
+             setLoading(false); // Stop loading after checks
+           }
+        } else {
+           // No user logged in
+           setRole(null);
+           setEmailVerified(null);
+           setLoading(false);
+           // Redirect if not on an unprotected path
+           if (!isUnprotectedPath(pathname)) {
+              console.log(`AuthProvider: No user, redirecting from protected path ${pathname} to /login`);
+              router.push('/login');
+           }
+        }
+      }, (error) => {
+         // Handle errors during listener setup/execution
+         console.error("AuthProvider: Error in onAuthStateChanged listener:", error);
+         setUser(null);
+         setRole(null);
+         setEmailVerified(null);
+         setLoading(false);
+      });
+    } else {
+      // If Firebase auth is not available or not in browser, stop loading
+      if (!isBrowser) {
+        console.log("AuthProvider: Not in browser environment.");
+      } else {
+        console.warn("AuthProvider: Firebase Auth service is not available. Cannot listen for auth state changes.");
+      }
+      setLoading(false);
+      setUser(null);
+      setRole(null);
+      setEmailVerified(null);
+       // Redirect if not on an unprotected path and auth is not available
+      if (!isUnprotectedPath(pathname)) {
+        console.log(`AuthProvider: No auth service, redirecting from protected path ${pathname} to /login`);
+        router.push('/login');
+      }
+    }
+
+    // Cleanup function
+    return () => {
+      if (unsubscribe) {
+        unsubscribe();
+        console.log("AuthProvider: Auth listener unsubscribed.");
+      }
+    };
+  }, [router, pathname]); // Add router and pathname as dependencies
+
+  // Value provided to consuming components
+  const value: AuthContextType = { user, loading, emailVerified, role };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+// Custom hook to use the auth context
+export function useAuthContext(): AuthContextType {
   const context = useContext(AuthContext);
   if (context === undefined) {
     throw new Error('useAuthContext must be used within an AuthProvider');
   }
   return context;
-};
+}
