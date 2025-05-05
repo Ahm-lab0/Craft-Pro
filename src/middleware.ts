@@ -1,65 +1,98 @@
-
 // src/middleware.ts
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 import type { NextRequest } from 'next/server';
-// Note: Firebase Admin SDK cannot be used directly in Edge Middleware.
-// Authentication checks need to happen differently, usually client-side or in API routes/Server Components.
+import { getFirebaseAdminApp } from "@/lib/firebase/server"; // Use admin app initializer
+import { getAuth as getAdminAuth } from 'firebase-admin/auth'; // Import admin auth
 
-// Basic cookie check middleware (limited security without verification)
-export function middleware(request: NextRequest) {
-  // 1. Define protected routes/patterns explicitly
-  const protectedPaths = ['/dashboard', '/estimates', '/settings', '/projects', '/clients', '/qr-generator', '/']; // Include root '/'
-  const pathname = request.nextUrl.pathname;
+export async function middleware(request: NextRequest) {
+  const sessionCookie = request.cookies.get('session')?.value; // Example name, adjust if different
 
-  // Check if the current path starts with any of the protected paths
-  const isProtectedRoute = protectedPaths.some(route => pathname === route || (route !== '/' && pathname.startsWith(route + '/')));
+  // Define unprotected paths
+  const unprotectedPaths = [
+      '/login',
+      '/signup',
+      '/forgot-password',
+      '/verify-email', // Add verify-email page
+      '/terms-of-service',
+      '/privacy-policy',
+      '/public' // Allow access to public estimate pages
+  ];
+  const { pathname } = request.nextUrl;
 
-  // 2. Check for a session cookie (replace 'firebaseAuthCookie' with your actual cookie name if different)
-  // WARNING: This check is INSECURE as it only checks for the *presence* of a cookie,
-  // not its validity. A proper implementation requires server-side verification.
-  const sessionCookie = request.cookies.get('firebaseAuthCookie'); // Example name, adjust if using custom cookie
+  // Skip middleware for unprotected paths and static assets
+  if (
+    unprotectedPaths.some(p => pathname.startsWith(p)) ||
+    pathname.startsWith('/_next') ||
+    pathname.startsWith('/api') || // Allow API routes (auth handled within them)
+    pathname.endsWith('.ico') ||
+    pathname.endsWith('.json') ||
+    pathname.endsWith('.js')
+  ) {
+    return NextResponse.next();
+  }
 
-  // 3. Redirect logic
-  if (!sessionCookie && isProtectedRoute) {
-    // If no session cookie and accessing a protected route, redirect to login
-    console.log(`Middleware: No session cookie found for protected route ${pathname}. Redirecting to /login.`);
+  // --- Session Verification (Server-Side) ---
+  // This part is tricky in Edge middleware.
+  // Direct Admin SDK usage is not possible.
+  // Option 1: Call a separate API route for verification (adds latency).
+  // Option 2: Use a JWT library if the cookie contains a verifiable JWT.
+  // Option 3: Use a simpler cookie presence check (less secure, as implemented before).
+
+  // For this example, we'll stick to the basic cookie presence check,
+  // acknowledging its security limitations. A full solution needs backend verification.
+  if (!sessionCookie) {
+    console.log(`Middleware: No session cookie for protected route ${pathname}. Redirecting to /login.`);
     const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('redirectedFrom', pathname); // Optional: pass redirect info
+    loginUrl.searchParams.set('redirectedFrom', pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // Allow logged-in users to visit login/signup, but AuthProvider/page logic should redirect them away if necessary.
-  // No redirection *away* from login/signup in middleware.
+  // --- Email Verification Check (Conceptual - Needs Backend Verification) ---
+  // This check CANNOT reliably be done in Edge middleware without calling a backend service
+  // to verify the token and check the email_verified claim.
+  // The code below shows the INTENT but won't work as is in the Edge runtime.
 
-  // Allow the request to proceed if none of the above conditions are met
+  /*
+  try {
+    // **THIS WON'T WORK IN EDGE MIDDLEWARE**
+    const adminApp = getFirebaseAdminApp(); // Cannot use Admin SDK here
+    const decodedClaims = await getAdminAuth(adminApp).verifySessionCookie(sessionCookie, true); // Check revoked
+
+    if (!decodedClaims.email_verified && !pathname.startsWith('/verify-email')) {
+      console.log(`Middleware: User ${decodedClaims.uid} email not verified. Redirecting to /verify-email.`);
+      const verifyUrl = new URL('/verify-email', request.url);
+      return NextResponse.redirect(verifyUrl);
+    }
+  } catch (error) {
+    console.error("Middleware: Session verification error (likely due to Edge limitations or invalid cookie):", error);
+    // Clear invalid cookie?
+    const loginUrl = new URL('/login', request.url);
+    const response = NextResponse.redirect(loginUrl);
+    response.cookies.delete('session'); // Example name
+    return response;
+  }
+  */
+
+  // --- If basic cookie check passes (and backend verification is skipped/handled elsewhere) ---
   return NextResponse.next();
 }
 
-// 4. Configure middleware matcher
+// Update matcher to include '/' unless specifically excluded
 export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (API routes)
+     * - api (API routes - handled internally)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      * - manifest.json (PWA manifest)
      * - sw.js (Service Worker)
-     * - public paths (like /public/estimate/*, /terms-of-service, /privacy-policy)
-     * - Authentication pages (/login, /signup, /forgot-password)
+     * - Specific unprotected paths (login, signup, etc.)
+     * - Public paths (/public/*)
      *
-     * The root '/' IS included implicitly by the pattern below unless excluded.
-     * We want the root path to be checked by the middleware.
+     * Includes the root path '/' by default.
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|manifest.json|sw.js|login|signup|forgot-password|terms-of-service|privacy-policy|public/).*)',
-     // This pattern matches the root ('/') and all other paths not explicitly excluded.
-     // It correctly excludes specific auth pages and the /public directory pattern.
+    '/((?!api|_next/static|_next/image|favicon.ico|manifest.json|sw.js|login|signup|forgot-password|verify-email|terms-of-service|privacy-policy|public/).*)',
   ],
 };
-
-// --- IMPORTANT NOTES ---
-// - Edge Middleware Limitations: Middleware runs in a restricted environment. It cannot use Node.js APIs or Firebase Admin SDK directly.
-// - Secure Authentication Check: The basic cookie check implemented here is NOT sufficient for production security. You MUST verify the session server-side (e.g., in Server Components, API routes, or by calling a verification endpoint from the middleware).
-// - Role-Based Access Control (RBAC): Implementing RBAC securely in middleware usually requires calling a backend/API to verify the user's token and claims. For simpler cases, RBAC checks can be done within Server Components or API routes after authentication.
-// - Cookie Name: Replace 'firebaseAuthCookie' with the actual name of the cookie you are using to store the session/token.
