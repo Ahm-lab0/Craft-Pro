@@ -13,9 +13,9 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 
 2.  **Set Up Environment Variables (CRUCIAL STEP!)**
 
-    This application **requires** several environment variables for Firebase, Google AI (Genkit), Stripe, data encryption, and third-party APIs (2050 Materials, 1Build). Missing or incorrect variables are the most common cause of errors.
+    This application **requires** several environment variables for Firebase, Google AI (Genkit), Stripe, data encryption, and third-party APIs (2050 Materials, 1Build). Missing or incorrect variables are the most common cause of errors, **especially the Firebase API Key**.
 
-    *   **Create `.env.local` file (for local development):** In the **root directory**, create a file named exactly `.env.local`.
+    *   **Create `.env.local` file (for local development):** In the **root directory** of your project, create a file named exactly `.env.local`.
     *   **Add Variables to `.env.local`:** Copy the values from your service configurations.
 
         ```dotenv
@@ -24,17 +24,17 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 
         # === REQUIRED Firebase Client Variables (Must start with NEXT_PUBLIC_) ===
         # From Firebase project settings > General > Your apps > Web app config
-        NEXT_PUBLIC_FIREBASE_API_KEY=YOUR_FIREBASE_API_KEY
-        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=YOUR_FIREBASE_AUTH_DOMAIN
-        NEXT_PUBLIC_FIREBASE_PROJECT_ID=YOUR_FIREBASE_PROJECT_ID
-        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=YOUR_FIREBASE_STORAGE_BUCKET
-        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=YOUR_FIREBASE_MESSAGING_SENDER_ID
-        NEXT_PUBLIC_FIREBASE_APP_ID=YOUR_FIREBASE_APP_ID
+        NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key_here
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_bucket.appspot.com
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=1234567890
+        NEXT_PUBLIC_FIREBASE_APP_ID=1:1234567890:web:abc123
         NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=YOUR_OPTIONAL_MEASUREMENT_ID # Optional
 
         # === REQUIRED Google AI / Genkit (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
         # Create API key in Google AI Studio or Google Cloud Console
-        GOOGLE_AI_KEY=YOUR_GOOGLE_AI_API_KEY
+        # GOOGLE_AI_KEY=YOUR_GOOGLE_AI_API_KEY # <-- Uncomment and set if using Genkit
 
         # === OPTIONAL OpenAI API Key (Server-side, NO 'NEXT_PUBLIC_' prefix) - For Voice Transcription (Whisper) ===
         # NOTE: The @genkit-ai/openai package currently cannot be installed (404 error).
@@ -80,22 +80,22 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 
         # === REQUIRED 2050 Materials API Key (Server-side, NO 'NEXT_PUBLIC_' prefix) ===
         # Get your API key from 2050 Materials website
-        2050_MATERIALS_API_KEY=YOUR_2050_MATERIALS_API_KEY
+        2050_MATERIALS_API_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3NDYxNjEwMzMsImV4cCI6MjA2MTUyMTAzMywidG9rZW5fdHlwZSI6ImRldmVsb3Blcl9hY2Nlc3MiLCJmaXJzdF9uYW1lIjoiQWhtYWQiLCJsYXN0X25hbWUiOiJTdWxhaW1hbiIsIm9jY3VwYXRpb24iOiJDaXZpbCBFbmdpbmVlciIsInVzZXJfY29tcGFueSI6IkNyYWZ0IHBybyIsInVzZXJfZW1haWwiOiJhaG1hZC53b3JrODRAZ21haWwuY29tIn0.Tx_77UFNm3XljikNzCGUfUWKA6g-uCx9Zta05yiyfL0
 
         # === REQUIRED 1Build API Key (Client-side, NEEDS 'NEXT_PUBLIC_') - Used in Genkit flow via Client ---
         # NOTE: This is less ideal for security. A server-side API route calling the flow is preferred.
         # Get your API key from 1Build (https://1build.com/)
-        NEXT_PUBLIC_1BUILD_API_KEY=YOUR_1BUILD_API_KEY
+        # NEXT_PUBLIC_1BUILD_API_KEY=YOUR_1BUILD_API_KEY # <-- Uncomment and set if using 1Build flow
         ```
     *   **Save the file.**
-    *   **✅ RESTART YOUR DEVELOPMENT SERVER (MANDATORY!):** Stop (`Ctrl+C`) and restart (`pnpm dev`) your development server. Next.js only reads `.env.local` on startup.
+    *   **✅ RESTART YOUR DEVELOPMENT SERVER (MANDATORY!):** Stop (`Ctrl+C`) and restart (`pnpm dev`) your development server. Next.js **only reads `.env.local` on startup**. Changes won't apply until you restart.
 
     **Important Security Notes & Production:**
     *   The `.env.local` file is in `.gitignore`. **NEVER commit this file or your secret keys to Git.**
     *   **For Production (Vercel/Firebase Hosting/GitHub Actions):** Use your hosting provider's environment variable management (e.g., Vercel Environment Variables, GitHub Secrets).
         *   **Crucially, set `NEXT_PUBLIC_APP_URL` to your actual production domain** (e.g., `https://your-app.vercel.app`).
         *   Store `FIREBASE_SERVICE_ACCOUNT` JSON securely in your hosting provider's secrets or environment variables (don't use the file path method in production).
-        *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `2050_MATERIALS_API_KEY`, and `NEXT_PUBLIC_1BUILD_API_KEY` as secrets/environment variables. Note the `NEXT_PUBLIC_` differences.
+        *   Store `GOOGLE_AI_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `2050_MATERIALS_API_KEY` as secrets/environment variables. Note the `NEXT_PUBLIC_` differences.
         *   If the OpenAI package issue is resolved, store `OPENAI_API_KEY` as a secret as well.
         *   Ensure the environment variables used in the GitHub Actions workflows (`deploy.yml`, `flutter-mobile.yml`) are configured as Secrets in your GitHub repository settings.
     *   `NEXT_PUBLIC_ENCRYPTION_KEY`, `NEXT_PUBLIC_QR_LINK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_1BUILD_API_KEY` are exposed client-side. While necessary for client-side encryption/decryption, Stripe Elements, and the current 1Build flow setup, be aware of the implications. For higher security, consider server-side encryption or user-derived keys, and use API routes for sensitive external API calls.
@@ -217,23 +217,23 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 
 ## Troubleshooting
 
-*   **`FirebaseError: Firebase: Error (auth/api-key-not-valid...` or similar):**
-    *   **MOST LIKELY CAUSE:** Incorrect `.env.local` setup or missing restart.
+*   **🚨 `FirebaseError: Firebase: Error (auth/api-key-not-valid...)` or similar:**
+    *   **MOST LIKELY CAUSE:** Incorrect `.env.local` setup or **missing server restart**.
     *   **CRITICAL CHECKLIST:**
-        1.  **Restart Server:** Stop (`Ctrl+C`) and restart (`pnpm dev`) your **entire** development server. This is the most common fix.
-        2.  **File Name & Location:** Is the file *exactly* `.env.local` in the **project root**?
-        3.  **API Key Variable:** Is `NEXT_PUBLIC_FIREBASE_API_KEY` present in `.env.local`?
-        4.  **API Key Value:** Did you copy the *correct* API key value from your Firebase project settings (Project settings -> General -> Your apps -> Web app -> SDK setup and configuration -> Config -> `apiKey`)? Double-check for typos or extra characters.
-        5.  **`NEXT_PUBLIC_` Prefix:** Did you add `NEXT_PUBLIC_` to **ALL** required Firebase *client-side* variables (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`)?
-        6.  **Other Variables:** Ensure `AUTH_DOMAIN`, `PROJECT_ID`, etc., are also correct.
-        7.  **Save:** Did you save `.env.local` after making changes?
-        8.  **Restart Server AGAIN:** Yes, restart it again after confirming all the above.
+        1.  **Restart Server:** Stop (`Ctrl+C`) and restart (`pnpm dev`) your **entire** development server. **This is the MOST common fix.** Next.js only reads `.env.local` on startup.
+        2.  **File Name & Location:** Is the file *exactly* `.env.local` in the **project root** (the same directory as `package.json`)?
+        3.  **API Key Variable Name:** Is the variable name *exactly* `NEXT_PUBLIC_FIREBASE_API_KEY` in `.env.local`? (Case-sensitive, no typos).
+        4.  **API Key Value:** Did you copy the *correct* API key value from your Firebase project settings (Project settings -> General -> Your apps -> Web app -> SDK setup and configuration -> Config -> `apiKey`)? Double-check for typos, extra spaces, or if you pasted the wrong value (e.g., project ID instead of API key). It should be a long string, often starting with "AIzaSy...". Ensure it's not the placeholder `your_api_key_here`.
+        5.  **`NEXT_PUBLIC_` Prefix:** Did you add `NEXT_PUBLIC_` to **ALL** required Firebase *client-side* variables (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`)? The error might mention `API_KEY`, but another missing `NEXT_PUBLIC_` variable can cause issues.
+        6.  **Other Variables:** Ensure `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, etc., are also correct and not placeholders like `your_project.firebaseapp.com`. Check for typos.
+        7.  **Save:** Did you **save** the `.env.local` file after making changes?
+        8.  **Restart Server AGAIN:** Yes, restart it again (`Ctrl+C`, then `pnpm dev`) after meticulously confirming all the above.
     *   **Still failing?**
         *   Check the *browser console* for more detailed Firebase errors.
-        *   Check the *terminal console* where `pnpm dev` is running for logs from `src/lib/firebase/config.ts`.
-        *   Clear Next.js cache: Delete the `.next` folder and restart the server.
+        *   Check the *terminal console* where `pnpm dev` is running for logs from `src/lib/firebase/config.ts`. It should clearly state whether the config check passed or failed and list the specific missing variables (like `NEXT_PUBLIC_FIREBASE_API_KEY`).
+        *   Clear Next.js cache: Stop the server, delete the `.next` folder, and restart the server (`pnpm dev`).
         *   Verify in Google Cloud Console that the API key is enabled and doesn't have restrictions (e.g., HTTP referrers) preventing access from `localhost`.
-        *   Ensure the necessary Firebase APIs (like Identity Platform) are enabled in your Google Cloud project.
+        *   Ensure the necessary Firebase APIs (like Identity Platform/Firebase Authentication) are enabled in your Google Cloud project.
 *   **Firestore Permissions:** Ensure rules (`firestore.rules`) allow required access for users and potentially public tokens or cloud functions. Test rules in the Firebase console simulator. Check collection group queries require appropriate indexes. Check rules for `projects`, `clients`, and their subcollections.
 *   **Email Verification:** Check spam, verify email address. Resend button might require login attempt first or entering the email. Ensure Firebase Auth email provider is enabled.
 *   **Stripe Errors:**
@@ -258,4 +258,3 @@ This is a NextJS starter project for Craft Pro, generated in Firebase Studio.
 *   **File System Access API Errors:** This API is only supported in modern Chromium browsers. Ensure you are using a compatible browser. Check console logs for permission errors (user might have denied access). IndexedDB errors (used by `FileManager`) can also occur (quota exceeded, etc.).
 
 
-```

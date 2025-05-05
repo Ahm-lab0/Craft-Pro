@@ -67,7 +67,9 @@ export default function ForgotPasswordPage() {
         // Avoid confirming if the email exists for security. The success message is already displayed above.
         console.warn("User not found for password reset, but generic success message shown.");
          // No need to set error state here, success state handles it.
+         setSuccess(`If an account exists for ${email}, you will receive password reset instructions shortly. Please check your inbox (and spam folder).`); // Still show success message
          setLoading(false); // Ensure loading stops
+         setEmail(''); // Clear email field
          return; // Exit as success is already handled
       } else if (err.code === 'auth/missing-email') {
         errorMessage = "Please enter your email address.";
@@ -78,6 +80,7 @@ export default function ForgotPasswordPage() {
       }
 
        setError(errorMessage);
+       setSuccess(null); // Clear success message on error
        toast({
           title: "Password Reset Failed",
           description: errorMessage,
@@ -85,10 +88,9 @@ export default function ForgotPasswordPage() {
            duration: err.code?.includes('api-key-not-valid') ? 15000 : 5000 // Longer duration for config error
       });
     } finally {
-       // Loading is set to false unless handled by the user-not-found case which returns early
-       // Only set loading to false here if we didn't exit early
-       if (error !== null || success === null) { // Check if error occurred or success was not set
-            setLoading(false);
+       // Ensure loading is stopped unless success was set and we returned early
+       if (error !== null || success === null) {
+          setLoading(false);
        }
     }
   };
@@ -142,4 +144,3 @@ export default function ForgotPasswordPage() {
     </div>
   );
 }
-

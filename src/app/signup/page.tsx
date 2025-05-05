@@ -9,7 +9,7 @@ import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/
 import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label } from "@/components/ui/label"; // Import Label
 import { Checkbox } from '@/components/ui/checkbox'; // Import Checkbox
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -42,10 +42,6 @@ type SignupFormValues = z.infer<typeof signupSchema>;
 
 
 export default function SignupPage() {
-  // const [email, setEmail] = useState(''); // Managed by react-hook-form
-  // const [password, setPassword] = useState(''); // Managed by react-hook-form
-  // const [confirmPassword, setConfirmPassword] = useState(''); // Managed by react-hook-form
-  // const [acceptedTerms, setAcceptedTerms] = useState(false); // Managed by react-hook-form
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null); // General error state
   const { toast } = useToast();
@@ -65,7 +61,7 @@ export default function SignupPage() {
 
   const handleSignUp = async (data: SignupFormValues) => {
     // Data is now validated by react-hook-form based on the schema
-    const { email, password, acceptedTerms } = data;
+    const { email, password } = data; // acceptedTerms is validated but not directly used here
 
     setLoading(true);
     setError(null);
@@ -85,8 +81,6 @@ export default function SignupPage() {
         return;
     }
     // --- End Firebase Initialization Check ---
-
-    // Zod validation already handled, including password match and terms acceptance
 
     try {
       // Attempt to create user ONLY if auth is initialized (checked above)

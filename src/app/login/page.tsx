@@ -105,7 +105,7 @@ export default function LoginPage() {
       let errorMessage = "An unexpected error occurred. Please try again.";
        // **Handle the specific API key error with detailed instructions**
        if (err.code === 'auth/invalid-api-key' || err.code?.includes('api-key-not-valid') || (err.message && err.message.toLowerCase().includes('api key not valid'))) {
-         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (stop and run 'pnpm dev' again). See README troubleshooting.";
+         errorMessage = "Firebase Configuration Error: Invalid API Key. Please check your 'NEXT_PUBLIC_FIREBASE_API_KEY' in the '.env.local' file at the project root, ensure it's copied correctly from your Firebase project settings, and RESTART your Next.js development server (pnpm dev). See README troubleshooting.";
          console.error("Detailed Error: Ensure NEXT_PUBLIC_FIREBASE_API_KEY in .env.local is correct and the server was restarted after changes.");
       } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
           errorMessage = "Invalid email or password.";
@@ -179,7 +179,7 @@ export default function LoginPage() {
         // **Let's adjust the logic:** The resend button should primarily work when the verificationError is displayed.
         // The core logic relies on Firebase's ability to handle this state temporarily after a failed login.
 
-        // Assuming Firebase handles the implicit user context for resend after failed verified login:
+        // Assuming Firebase handles the implicit user context for resend after failed login:
         // **NOTE:** This is less guaranteed than server-side or direct user object usage.
         // A more reliable client-side pattern involves a temporary sign-in/sign-out or server-side handling.
         // We'll proceed with the client-side attempt assuming the user just failed login due to verification.
@@ -359,4 +359,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
