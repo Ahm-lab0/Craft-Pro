@@ -1,7 +1,8 @@
 // lib/firebase/config.ts
 import { initializeApp, getApps, getApp, type FirebaseApp, FirebaseOptions } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore, initializeFirestore, enableIndexedDbPersistence, CACHE_SIZE_UNLIMITED } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache } from "firebase/firestore";
+
 import { getFunctions } from "firebase/functions";
 
 // --- Firebase Config Loading ---
@@ -184,14 +185,11 @@ async function initializeFirestoreWithPersistence(firebaseApp: FirebaseApp): Pro
     }
     try {
         console.log("Attempting to initialize Firestore with persistence (client-side)...");
-        // Initialize Firestore first
+        // Initialize Firestore with persistence
         const firestore = initializeFirestore(firebaseApp, {
-             // Removed cacheSizeBytes: CACHE_SIZE_UNLIMITED - Use default or configure based on needs
-             // Enable persistence here
-             localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+            localCache: persistentLocalCache(/*settings*/)
         });
 
-        // Persistence is now enabled directly via initializeFirestore's localCache option
         console.log("Firestore offline persistence enabled successfully via initializeFirestore.");
         return firestore;
     } catch (err: any) {
