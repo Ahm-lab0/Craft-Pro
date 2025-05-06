@@ -16,6 +16,8 @@ import { AlertCircle, FolderKanban } from "lucide-react"; // Icon
 
 export default function ProjectPage({ params }: { params: { id: string } }) {
   const projectId = params.id; // Get project ID from params
+    console.log("Project ID:", projectId);
+
   const { project, loading, error } = useProject(projectId); // Use the hook from the service file
 
   // --- Loading State ---
@@ -43,6 +45,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
 
   // --- Error State ---
   if (error) {
+    console.error("Error fetching project:", error.message);
       return (
          <DashboardLayout>
             <div className="container mx-auto py-8">
@@ -58,6 +61,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
 
   // --- Project Not Found State ---
   if (!project) {
+      console.log("Project not found for ID:", projectId);
        return (
          <DashboardLayout>
             <div className="container mx-auto py-8">

@@ -26,20 +26,27 @@ export const validateUser = async (idToken: string | undefined): Promise<Validat
         throw new Error('Authentication token is missing.');
     }
 
+    let decodedToken;
     try {
-        const decodedToken = await adminAuth().verifyIdToken(idToken);
+        decodedToken = await adminAuth().verifyIdToken(idToken);
         console.log("Token validated successfully for UID:", decodedToken.uid);
-        return {
-            uid: decodedToken.uid,
-            email: decodedToken.email,
-            role: decodedToken.role // Extract role if present in custom claims
-        };
-    } catch (error: any) {
-        console.error("Token validation failed:", error);
-        // Re-throw specific auth errors or a generic validation error
-        throw new Error(`Token validation failed: ${error.message}`);
+    }catch (error: any) {
+        if (error.code === 'auth/argument-error' || error.code === 'auth/invalid-argument')  {
+            console.error("Token validation failed: Invalid or malformed token.", error);
+            throw new Error('Invalid authentication token.');
+        } else{
+            console.error("Token validation failed:", error);
+            throw new Error(`Token validation failed: ${error.message}`);
+        }
     }
+    return {
+        uid: decodedToken.uid,
+        email: decodedToken.email,
+        role: decodedToken.role // Extract role if present in custom claims
+    };
+    
 };
+
 
 /**
  * Checks if a user is authorized to access a specific project.
@@ -72,13 +79,11 @@ export const projectAuthPolicy = async (projectId: string, userId: string): Prom
         console.log(`Authorization check for project ${projectId}, user ${userId}: ${authorized ? 'Granted' : 'Denied'}`);
         return authorized;
 
-    } catch (error: any) {
+    } catch (error:any) {
         console.error(`Error checking project authorization for project ${projectId}, user ${userId}:`, error);
-        // Re-throw or return false depending on desired behavior on error
+    // Re-throw or return false depending on desired behavior on error
         throw new Error(`Failed to check project authorization: ${error.message}`);
     }
 };
-
 // Add other auth-related utilities if needed
-
     

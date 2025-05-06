@@ -1,9 +1,15 @@
 
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
+import dynamic from 'next/dynamic';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
-import { Providers } from '@/components/providers'; // Import the new client provider wrapper
+
+
+const Providers = dynamic(
+  () => import('@/components/providers'),
+  { ssr: false }
+);
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -30,10 +36,13 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-secondary text-foreground`}>
         {/* Use the client component wrapper for providers */}
-        <Providers>
-            {children}
+        <div className="content-container">
+          <Providers>
+            {children}           
             <Toaster /> {/* Toaster can remain here or be moved into Providers if preferred */}
-        </Providers>
+          </Providers>
+         </div>
+          <div id="portal"></div>
       </body>
     </html>
   );

@@ -1,3 +1,3 @@
-
-    // functions/src/index.ts
-    export { setUserRole, onUserSignUp } from "./auth";
+export * from './material-sync';
+export * from './auto-followup';
+export * from './adminRedirect';

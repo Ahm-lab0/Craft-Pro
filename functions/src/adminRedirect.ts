@@ -1,6 +1,7 @@
-import * as functions from "firebase-functions";
+import * as functions from 'firebase-functions/v2';
 
-export const adminRedirect = functions.https.onRequest((request, response) => {
-  console.log("adminRedirect function executed"); 
-  response.redirect("/login");
-});
+export const adminRedirect = functions.https.onRequest(
+    async (req, res) => {
+        res.redirect(301, 'https://app.2050materials.com');
+    }
+);
