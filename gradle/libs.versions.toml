@@ -1,0 +1,33 @@
+# gradle/libs.versions.toml
+
+[versions]
+# ... other versions
+room = "2.6.1" # Check for latest stable Room version
+hilt = "2.51.1" # Check for latest stable Hilt version
+firebaseFirestoreKtx = "25.0.0" # Check for latest Firestore KTX version
+coroutines = "1.7.3" # Check for latest stable Coroutines version
+
+[libraries]
+# ... other libraries
+# Firebase Firestore
+firebase-firestore-ktx = { group = "com.google.firebase", name = "firebase-firestore-ktx", version.ref = "firebaseFirestoreKtx" }
+
+# Room
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+
+# Hilt (Dependency Injection) - Add if using Hilt
+hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
+hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
+androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.2.0" } # Check latest
+
+# Coroutines
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines"}
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines"}
+
+
+[plugins]
+# ... other plugins
+# Hilt Plugin - Add if using Hilt
+hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }

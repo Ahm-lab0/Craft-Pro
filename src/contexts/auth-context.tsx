@@ -3,15 +3,16 @@
 
 import type { User } from 'firebase/auth';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth'; // Import signOut
 // Import auth instance, potentially undefined if initialization failed
 import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
 import { useRouter, usePathname } from 'next/navigation'; // Import useRouter
 import type { UserRole } from '@/types/roles'; // Import role type
+import type { UserProfile } from '@/types/user'; // Import UserProfile type
 
 // Define the shape of the context value
 export interface AuthContextType {
-  user: User | null;
+  user: (User & { customClaims?: UserProfile }) | null; // Add custom claims to user type
   loading: boolean;
   emailVerified: boolean | null; // Add emailVerified status
   role: UserRole | null; // Add user role
@@ -27,7 +28,7 @@ const AuthContext = createContext<AuthContextType>({
 
 // Create the provider component
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<(User & { customClaims?: UserProfile }) | null>(null);
   const [loading, setLoading] = useState(true);
   const [emailVerified, setEmailVerified] = useState<boolean | null>(null);
   const [role, setRole] = useState<UserRole | null>(null); // State for role
@@ -54,49 +55,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Check if Firebase was initialized AND the auth service is available
     if (isFirebaseInitialized() && auth && isBrowser) {
-      unsubscribe = onAuthStateChanged(auth, async (user) => {
-        console.log("AuthProvider: Auth state change detected. User:", user?.uid);
-        setUser(user);
+      unsubscribe = onAuthStateChanged(auth, async (userAuth) => {
+        console.log("AuthProvider: Auth state change detected. User:", userAuth?.uid);
         setLoading(true); // Set loading true while checking claims/verification
 
-        if (user) {
+        if (userAuth) {
            // Fetch claims and update state
            try {
              // Force refresh to get latest claims and email verification status
-             const tokenResult = await user.getIdTokenResult(true);
-             const claims = tokenResult.claims as { role?: UserRole, emailVerified?: boolean };
+             const tokenResult = await userAuth.getIdTokenResult(true);
+             const claims = tokenResult.claims as { role?: UserRole, emailVerified?: boolean }; // Explicitly type claims
              console.log("AuthProvider: Fetched token claims:", claims);
              setRole(claims.role || null);
-             setEmailVerified(claims.emailVerified || false); // Use claim for verification
+             setEmailVerified(claims.emailVerified === true); // Explicitly check for true
+
+             // Augment user object with claims
+             setUser({ ...userAuth, customClaims: claims });
 
              // Redirect logic AFTER getting claims
              if (!claims.emailVerified && !isUnprotectedPath(pathname) && pathname !== '/verify-email') {
-               console.log(`AuthProvider: User ${user.uid} not verified, redirecting to /verify-email from ${pathname}`);
-               router.push('/verify-email');
+               console.log(`AuthProvider: User ${userAuth.uid} not verified, redirecting to /verify-email from ${pathname}`);
+                // Use replace to avoid adding verify-email to history if user navigates back
+               router.replace('/verify-email');
              } else if (claims.emailVerified && (pathname === '/login' || pathname === '/signup' || pathname === '/verify-email')) {
                // If verified and on a public/auth page, redirect to main app
-               console.log(`AuthProvider: User ${user.uid} verified, redirecting from ${pathname} to /`);
-               router.push('/');
+               console.log(`AuthProvider: User ${userAuth.uid} verified, redirecting from ${pathname} to /`);
+               router.replace('/'); // Use replace to avoid adding login/signup/verify to history
              }
 
            } catch (error) {
              console.error("AuthProvider: Error fetching custom claims:", error);
-             setRole(null); // Reset role on error
+              // If token fetching fails, treat as logged out for safety
+              await signOut(auth).catch(err => console.error("AuthProvider: Error signing out after claim fetch failure:", err));
+             setUser(null);
+             setRole(null);
              setEmailVerified(null);
-             // Consider signing out user if token fetching fails critically
-             // await signOut(auth);
+             // Redirect if on a protected path after sign-out due to error
+             if (!isUnprotectedPath(pathname)) {
+                  console.log(`AuthProvider: Error fetching claims, redirecting from protected path ${pathname} to /login`);
+                  router.replace('/login');
+             }
            } finally {
              setLoading(false); // Stop loading after checks
            }
         } else {
            // No user logged in
+           setUser(null);
            setRole(null);
            setEmailVerified(null);
            setLoading(false);
            // Redirect if not on an unprotected path
            if (!isUnprotectedPath(pathname)) {
               console.log(`AuthProvider: No user, redirecting from protected path ${pathname} to /login`);
-              router.push('/login');
+              router.replace('/login'); // Use replace
            }
         }
       }, (error) => {
@@ -121,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
        // Redirect if not on an unprotected path and auth is not available
       if (!isUnprotectedPath(pathname)) {
         console.log(`AuthProvider: No auth service, redirecting from protected path ${pathname} to /login`);
-        router.push('/login');
+        router.replace('/login'); // Use replace
       }
     }
 

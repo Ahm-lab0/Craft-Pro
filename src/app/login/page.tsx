@@ -8,7 +8,7 @@ import { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, se
 import { auth, isFirebaseInitialized } from '@/lib/firebase/config';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label } from "@/components/ui/label"; // Import Label
 // import { Checkbox } from "@/components/ui/checkbox"; // Remove Checkbox import
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -359,3 +359,5 @@ export default function LoginPage() {
     </div>
   );
 }
+
+    
